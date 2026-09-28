@@ -1,4 +1,5 @@
 import accountOps from './accountOps'
+import tokenGuardV2 from './tokenGuardV2'
 import adminAccessKeys from './adminAccessKeys'
 import mcp from './mcp'
 import landing from './landing'
@@ -11,6 +12,7 @@ import misc from './misc'
 
 export default {
   accountOps,
+  tokenGuardV2,
   adminAccessKeys,
   mcp,
   ...landing,
