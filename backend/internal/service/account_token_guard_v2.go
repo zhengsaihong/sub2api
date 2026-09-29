@@ -195,6 +195,14 @@ func (s *AccountTokenGuardV2Service) GetRules(ctx context.Context) (AccountToken
 	return rules, nil
 }
 
+func (s *AccountTokenGuardV2Service) CredentialEncryptionStatus() (CredentialEncryptionStatus, error) {
+	return s.reauth.CredentialEncryptionStatus()
+}
+
+func (s *AccountTokenGuardV2Service) InitializeCredentialEncryption() (CredentialEncryptionStatus, error) {
+	return s.reauth.InitializeCredentialEncryption()
+}
+
 func (s *AccountTokenGuardV2Service) SaveRules(ctx context.Context, rules AccountTokenGuardV2Rules) (AccountTokenGuardV2Rules, error) {
 	if err := ValidateAccountTokenGuardV2Rules(rules); err != nil {
 		return rules, infraerrors.BadRequest("TOKEN_GUARD_V2_RULES_INVALID", err.Error())

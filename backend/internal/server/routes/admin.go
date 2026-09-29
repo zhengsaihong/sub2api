@@ -456,6 +456,8 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.POST("/setup-token-cookie-auth", h.Admin.OAuth.SetupTokenCookieAuth)
 	}
 	if h.Admin.AccountTokenGuardV2 != nil {
+		admin.GET("/account-ops/token-guard-v2/encryption", h.Admin.AccountTokenGuardV2.CredentialEncryption)
+		admin.POST("/account-ops/token-guard-v2/encryption/initialize", h.Admin.AccountTokenGuardV2.InitializeCredentialEncryption)
 		admin.GET("/account-ops/token-guard-v2/accounts", h.Admin.AccountTokenGuardV2.List)
 		admin.PUT("/account-ops/token-guard-v2/rules", h.Admin.AccountTokenGuardV2.SaveRules)
 		admin.POST("/account-ops/token-guard-v2/accounts", h.Admin.AccountTokenGuardV2.Create)
