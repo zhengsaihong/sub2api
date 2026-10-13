@@ -16,10 +16,12 @@ import (
 
 type keyQuotaAccountRepo struct {
 	service.AccountRepository
-	accounts []service.Account
+	accounts       []service.Account
+	requestedGroup int64
 }
 
-func (r *keyQuotaAccountRepo) ListByGroup(context.Context, int64) ([]service.Account, error) {
+func (r *keyQuotaAccountRepo) ListAllWithFilters(_ context.Context, _, _, _, _ string, groupID int64, _ string) ([]service.Account, error) {
+	r.requestedGroup = groupID
 	return r.accounts, nil
 }
 
@@ -35,15 +37,15 @@ func TestGatewayHandlerKeyQuotaInfoUsesAuthenticatedGroup(t *testing.T) {
 	cooldownUntil := time.Now().Add(time.Hour)
 	apiKey := &service.APIKey{GroupID: &groupID, Key: "sk-quota-test"}
 	repo := &keyQuotaAccountRepo{accounts: []service.Account{
-		{Status: service.StatusActive, Schedulable: true, Extra: map[string]any{"codex_5h_used_percent": 25}},
-		{Status: service.StatusActive, Schedulable: true, RateLimitResetAt: &cooldownUntil, Extra: map[string]any{"codex_5h_used_percent": 50}},
+		{Platform: service.PlatformOpenAI, Status: service.StatusActive, Schedulable: true, Extra: map[string]any{"codex_5h_used_percent": 25}},
+		{Platform: service.PlatformOpenAI, Status: service.StatusActive, Schedulable: true, RateLimitResetAt: &cooldownUntil, Extra: map[string]any{"codex_5h_used_percent": 50}},
 	}}
 	h := &GatewayHandler{gatewayService: newKeyQuotaGatewayService(repo)}
 
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/v1/sub2api/quota", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/sub2api/quota?group_id=999", nil)
 	c.Set(string(servermiddleware.ContextKeyAPIKey), apiKey)
 	h.KeyQuotaInfo(c)
 
@@ -52,6 +54,7 @@ func TestGatewayHandlerKeyQuotaInfoUsesAuthenticatedGroup(t *testing.T) {
 	var body service.GroupQuotaSummary
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	require.Equal(t, groupID, body.GroupID)
+	require.Equal(t, groupID, repo.requestedGroup)
 	require.Equal(t, 2, body.AccountCount)
 	require.Equal(t, 1, body.CooldownAccountCount)
 	require.NotNil(t, body.Remaining5hPercent)
@@ -69,4 +72,18 @@ func TestGatewayHandlerKeyQuotaInfoRejectsUnassignedKey(t *testing.T) {
 	h.KeyQuotaInfo(c)
 
 	require.Equal(t, http.StatusForbidden, w.Code)
+}
+
+func TestGatewayHandlerKeyQuotaInfoRejectsInvalidGroup(t *testing.T) {
+	groupID := int64(0)
+	repo := &keyQuotaAccountRepo{requestedGroup: -1}
+	h := &GatewayHandler{gatewayService: newKeyQuotaGatewayService(repo)}
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/sub2api/quota", nil)
+	c.Set(string(servermiddleware.ContextKeyAPIKey), &service.APIKey{GroupID: &groupID})
+	h.KeyQuotaInfo(c)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.Equal(t, int64(-1), repo.requestedGroup)
 }

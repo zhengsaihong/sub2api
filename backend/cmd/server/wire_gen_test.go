@@ -97,6 +97,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // ollamaCloudUsage
 		nil, // opencodeGoUsage
 		nil, // auditLog
+		nil, // openAIResetRefresh
 		nil, // openAIAutoReset
 		nil, // promptAudit
 		nil, // pluginManager

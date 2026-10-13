@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// KeyQuotaInfo returns the aggregate cached quota for the authenticated API key's group.
+// KeyQuotaInfo returns the cached quota summary and account snapshots for the authenticated API key's group.
 // GET /v1/sub2api/quota
 func (h *GatewayHandler) KeyQuotaInfo(c *gin.Context) {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)

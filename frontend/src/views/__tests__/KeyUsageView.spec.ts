@@ -48,6 +48,13 @@ const messages: Record<string, string> = {
   'keyUsage.usedQuota': 'Used Quota',
   'keyUsage.subscriptionType': 'Subscription Type',
   'keyUsage.billingType': 'Billing Type',
+  'keyUsage.accountPool': 'Account Pool',
+  'keyUsage.poolAccount': 'Account',
+  'keyUsage.poolResetCount': 'Reset remaining {count}',
+  'keyUsage.poolNoData': 'No usage data',
+  'keyUsage.poolEmpty': 'No accounts in this group',
+  'keyUsage.poolFailed': 'Account pool unavailable',
+  'usage.resetPending': 'Awaiting refresh',
   'keyUsage.groupQuota': 'Group Account Quota',
   'keyUsage.groupQuota5h': '5-Hour Remaining',
   'keyUsage.groupQuota7d': '7-Day Remaining',
@@ -81,7 +88,7 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string) => messages[key] ?? key,
+      t: (key: string, params?: Record<string, unknown>) => Object.entries(params ?? {}).reduce((value, [name, replacement]) => value.replace(`{${name}}`, String(replacement)), messages[key] ?? key),
       locale: { value: 'en' },
     }),
   }
@@ -235,7 +242,7 @@ describe('KeyUsageView daily detail', () => {
       } as Response)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ remaining_5h_percent: 62.5, remaining_7d_percent: 74.6 }),
+        json: async () => ({ accounts: [], remaining_5h_percent: 62.5, remaining_7d_percent: 74.6 }),
       } as Response)
 
     const wrapper = mount(KeyUsageView, {
@@ -264,6 +271,102 @@ describe('KeyUsageView daily detail', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(String(fetchMock.mock.calls[1][0])).toContain('/v1/sub2api/quota')
 
+    wrapper.unmount()
+  })
+
+  it('shows each account usage and its independent reset countdown, including unknown and stale windows', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-10T12:00:00Z'))
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ mode: 'quota_limited', isValid: true, status: 'active' }),
+    } as Response).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        accounts: [
+          { id: 11, email: 'account11@example.com', status: 'available', reset_count: 2, five_hour: { utilization: 10, resets_at: '2026-10-10T14:08:00Z' }, seven_day: { utilization: 18, resets_at: '2026-10-17T04:00:00Z' } },
+          { id: 12, email: 'account12@example.com', status: 'unavailable', five_hour: null, seven_day: null },
+          { id: 13, email: 'account13@example.com', status: 'available', five_hour: { utilization: 90, resets_at: '2026-10-10T11:59:00Z' }, seven_day: null },
+        ],
+      }),
+    } as Response)
+    const wrapper = mount(KeyUsageView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, LocaleSwitcher: true, Icon: true } } })
+    await wrapper.find('input').setValue('sk-test-key')
+    await wrapper.find('input').trigger('keydown.enter')
+    await flushPromises()
+    const rows = wrapper.findAll('[data-testid="pool-account"]')
+    expect(rows).toHaveLength(3)
+    expect(rows[0].text()).toContain('account11@example.com')
+    expect(rows[0].text()).toContain('Reset remaining 2')
+    expect(rows[0].text()).not.toContain('#11')
+    expect(rows[0].text()).toContain('10%')
+    expect(rows[0].text()).toContain('18%')
+    expect(rows[0].text()).toContain('2h 8m')
+    expect(rows[0].text()).toContain('6d 16h')
+    expect(rows[0].html()).toContain('width: 10%')
+    expect(rows[0].html()).toContain('width: 18%')
+    expect(rows[1].text()).toContain('No usage data')
+    expect(rows[1].text()).not.toContain('Reset remaining')
+    expect(rows[1].text()).not.toContain('0%')
+    expect(rows[2].text()).toContain('Awaiting refresh')
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(rows[0].text()).toContain('2h 7m')
+    wrapper.unmount()
+  })
+
+  it('paginates account pools larger than one page', async () => {
+    const accounts = Array.from({ length: 11 }, (_, index) => ({
+      id: index + 1,
+      email: `account${index + 1}@example.com`,
+      status: 'available',
+      five_hour: null,
+      seven_day: null,
+    }))
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ mode: 'quota_limited', isValid: true, status: 'active' }),
+    } as Response).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ accounts }),
+    } as Response)
+
+    const wrapper = mount(KeyUsageView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, LocaleSwitcher: true, Icon: true } } })
+    await wrapper.find('input').setValue('sk-test-key')
+    await wrapper.find('input').trigger('keydown.enter')
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="pool-account"]')).toHaveLength(10)
+    expect(wrapper.text()).toContain('pagination.showing')
+    await wrapper.find('button[aria-label="pagination.next"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="pool-account"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('account11@example.com')
+    expect(wrapper.text()).not.toContain('account1@example.com')
+
+    wrapper.unmount()
+  })
+
+  it.each([
+    [{ ok: true, json: async () => ({ accounts: [] }) }, 'No accounts in this group'],
+    [{ ok: false, status: 503 }, 'Account pool unavailable'],
+  ])('clears the previous key account pool on a new query', async (poolResponse, message) => {
+    const usage = { ok: true, json: async () => ({ mode: 'quota_limited', isValid: true, status: 'active' }) } as Response
+    vi.mocked(fetch).mockReset()
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(usage)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ accounts: [{ id: 99, email: 'account99@example.com', status: 'available', five_hour: null, seven_day: null }] }) } as Response)
+      .mockResolvedValueOnce(usage)
+      .mockResolvedValueOnce(poolResponse as Response)
+    const wrapper = mount(KeyUsageView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, LocaleSwitcher: true, Icon: true } } })
+    await wrapper.find('input').setValue('sk-first-group')
+    await wrapper.find('input').trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="pool-account"]')).toHaveLength(1)
+    await wrapper.find('input').setValue('sk-second-group')
+    await wrapper.find('input').trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="pool-account"]')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('account99@example.com')
+    expect(wrapper.text()).toContain(message)
     wrapper.unmount()
   })
 

@@ -198,6 +198,12 @@ func ProvideOpenAIQuotaService(
 	return service
 }
 
+func ProvideOpenAIResetCreditRefreshService(accountRepo AccountRepository, quotaService *OpenAIQuotaService, leaderLock LeaderLockCache) *OpenAIResetCreditRefreshService {
+	service := NewOpenAIResetCreditRefreshService(accountRepo, quotaService, leaderLock)
+	service.Start()
+	return service
+}
+
 // ProvideOpenAIQuotaAutoResetService 启动账号级自动用卡队列与补偿扫描。
 func ProvideOpenAIQuotaAutoResetService(
 	accountRepo AccountRepository,
@@ -896,6 +902,7 @@ var ProviderSet = wire.NewSet(
 	ProvideGrokTokenProvider,
 	ProvideOpenAITokenProvider,
 	ProvideOpenAIQuotaService,
+	ProvideOpenAIResetCreditRefreshService,
 	ProvideOpenAIQuotaAutoResetService,
 	ProvideGrokQuotaService,
 	ProvideCNProviderQuotaService,

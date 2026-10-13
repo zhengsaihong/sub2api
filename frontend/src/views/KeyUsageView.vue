@@ -168,7 +168,7 @@
           </div>
 
           <div
-            v-if="groupQuota"
+            v-if="groupQuota && (groupQuota.remaining_5h_percent != null || groupQuota.remaining_7d_percent != null)"
             class="fade-up rounded-2xl border border-gray-200 bg-white/90 p-6 backdrop-blur-sm dark:border-dark-700 dark:bg-dark-900/90"
           >
             <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-500 dark:text-dark-400 mb-5">
@@ -178,7 +178,7 @@
               <div v-if="groupQuota.remaining_5h_percent != null">
                 <div class="flex items-center justify-between">
                   <span class="text-sm text-gray-700 dark:text-dark-200">{{ t('keyUsage.groupQuota5h') }}</span>
-                  <span class="text-sm font-semibold tabular-nums text-emerald-500">约 {{ Math.round(groupQuota.remaining_5h_percent) }}%</span>
+                  <span class="text-sm font-semibold tabular-nums text-emerald-500">{{ Math.round(groupQuota.remaining_5h_percent) }}%</span>
                 </div>
                 <div data-testid="group-quota-5h-bar" class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
                   <div
@@ -190,7 +190,7 @@
               <div v-if="groupQuota.remaining_7d_percent != null">
                 <div class="flex items-center justify-between">
                   <span class="text-sm text-gray-700 dark:text-dark-200">{{ t('keyUsage.groupQuota7d') }}</span>
-                  <span class="text-sm font-semibold tabular-nums text-emerald-500">约 {{ Math.round(groupQuota.remaining_7d_percent) }}%</span>
+                  <span class="text-sm font-semibold tabular-nums text-emerald-500">{{ Math.round(groupQuota.remaining_7d_percent) }}%</span>
                 </div>
                 <div data-testid="group-quota-7d-bar" class="mt-3 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
                   <div
@@ -201,6 +201,67 @@
               </div>
             </div>
           </div>
+
+          <section
+            v-if="groupQuota || poolError"
+            class="fade-up overflow-x-auto rounded-2xl border border-gray-200 bg-white/90 backdrop-blur-sm dark:border-dark-700 dark:bg-dark-900/90"
+            aria-labelledby="account-pool-title"
+          >
+            <div class="flex items-center justify-between gap-3 px-6 py-5">
+              <h3 id="account-pool-title" class="text-sm font-semibold text-gray-900 dark:text-white">
+                {{ t('keyUsage.accountPool') }}
+                <span v-if="groupQuota" class="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs tabular-nums text-gray-500 dark:bg-dark-800 dark:text-dark-400">{{ groupQuota.accounts.length }}</span>
+              </h3>
+              <span class="text-xs text-gray-400 dark:text-dark-500">{{ t('keyUsage.poolWindowHint') }}</span>
+            </div>
+            <p v-if="poolError" role="status" class="px-6 pb-6 text-sm text-amber-600 dark:text-amber-400">{{ t('keyUsage.poolFailed') }}</p>
+            <p v-else-if="!groupQuota?.accounts.length" class="px-6 pb-6 text-sm text-gray-500 dark:text-dark-400">{{ t('keyUsage.poolEmpty') }}</p>
+            <table v-else class="w-full min-w-[540px] text-left">
+              <thead class="border-y border-gray-100 bg-gray-50/70 text-xs text-gray-500 dark:border-dark-700 dark:bg-dark-800/40 dark:text-dark-400">
+                <tr>
+                  <th scope="col" class="whitespace-nowrap px-2 py-3 font-medium sm:px-6">{{ t('keyUsage.poolAccount') }}</th>
+                  <th scope="col" class="px-2 py-3 font-medium">{{ t('keyUsage.poolWindows') }}</th>
+                  <th scope="col" class="px-2 py-3 text-right font-medium sm:px-6">{{ t('keyUsage.poolStatus') }}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
+                <tr v-for="account in paginatedPoolAccounts" :key="account.id" data-testid="pool-account">
+                  <th scope="row" class="max-w-[240px] break-all px-2 py-5 text-sm font-medium text-gray-800 dark:text-dark-100 sm:px-6">
+                    <div>{{ account.email }}</div>
+                    <div v-if="account.reset_count != null" class="mt-1 text-xs font-normal text-gray-500 dark:text-dark-400">
+                      ↻ {{ t('keyUsage.poolResetCount', { count: account.reset_count }) }}
+                    </div>
+                  </th>
+                  <td class="space-y-2 px-2 py-5">
+                    <template v-for="window in poolWindows" :key="window.key">
+                      <UsageProgressBar
+                        v-if="account[window.key]"
+                        :label="window.label"
+                        :color="window.color"
+                        :utilization="account[window.key]!.utilization"
+                        :resets-at="account[window.key]!.resets_at"
+                      />
+                      <div v-else class="flex items-center gap-2 text-[10px] text-gray-400 dark:text-dark-500">
+                        <span class="w-8 rounded bg-gray-100 px-1 text-center dark:bg-dark-800">{{ window.label }}</span>
+                        <span>{{ t('keyUsage.poolNoData') }}</span>
+                      </div>
+                    </template>
+                  </td>
+                  <td class="px-2 py-5 text-right sm:px-6">
+                    <span class="whitespace-nowrap rounded-full px-2 py-1 text-xs" :class="poolStatusClasses[account.status]">{{ t(`keyUsage.poolStatus${account.status}`) }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <Pagination
+              v-if="groupQuota && groupQuota.accounts.length > poolPageSize"
+              :page="poolPage"
+              :total="groupQuota.accounts.length"
+              :page-size="poolPageSize"
+              :show-page-size-selector="false"
+              @update:page="poolPage = $event"
+            />
+          </section>
 
           <!-- Ring Cards Grid -->
           <div v-if="ringItems.length > 0" :class="ringGridClass">
@@ -451,6 +512,8 @@ import { useAppStore } from '@/stores'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
+import UsageProgressBar from '@/components/account/UsageProgressBar.vue'
+import Pagination from '@/components/common/Pagination.vue'
 import { buildGatewayUrl } from '@/api/client'
 import { formatDateLocalInput } from '@/utils/format'
 import { sanitizeUrl } from '@/utils/url'
@@ -488,10 +551,41 @@ const showLoading = ref(false)
 const showDatePicker = ref(false)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const resultData = ref<any>(null)
-const groupQuota = ref<{
+interface PoolUsageWindow {
+  utilization: number
+  resets_at: string | null
+}
+interface PoolAccount {
+  id: number
+  email: string
+  status: 'available' | 'cooldown' | 'unavailable'
+  reset_count?: number
+  five_hour: PoolUsageWindow | null
+  seven_day: PoolUsageWindow | null
+}
+interface GroupQuota {
   remaining_5h_percent?: number
   remaining_7d_percent?: number
-} | null>(null)
+  accounts: PoolAccount[]
+}
+const groupQuota = ref<GroupQuota | null>(null)
+const poolError = ref(false)
+const poolPage = ref(1)
+const poolPageSize = 10
+const paginatedPoolAccounts = computed(() => {
+  if (!groupQuota.value) return []
+  const start = (poolPage.value - 1) * poolPageSize
+  return groupQuota.value.accounts.slice(start, start + poolPageSize)
+})
+const poolWindows = [
+  { key: 'five_hour', label: '5h', color: 'indigo' },
+  { key: 'seven_day', label: '7d', color: 'emerald' },
+] as const
+const poolStatusClasses = {
+  available: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
+  cooldown: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',
+  unavailable: 'bg-gray-100 text-gray-500 dark:bg-dark-800 dark:text-dark-400',
+}
 const now = ref(new Date())
 let resetTimer: ReturnType<typeof setInterval> | null = null
 
@@ -925,24 +1019,36 @@ async function fetchUsage(key: string) {
   return await res.json()
 }
 
-async function fetchGroupQuota(key: string) {
+async function fetchGroupQuota(key: string): Promise<GroupQuota> {
   if (import.meta.env.DEV && key === 'sk-local-demo') {
-    return { remaining_5h_percent: 68, remaining_7d_percent: 54 }
+    const resetAt = (minutes: number) => new Date(Date.now() + minutes * 60000 + 30000).toISOString()
+    return {
+      remaining_5h_percent: 42.75, remaining_7d_percent: 51.5,
+      accounts: [
+        { id: 1, email: 'account1@example.com', status: 'available', reset_count: 2, five_hour: { utilization: 10, resets_at: resetAt(128) }, seven_day: { utilization: 18, resets_at: resetAt(9600) } },
+        { id: 2, email: 'account2@example.com', status: 'available', reset_count: 1, five_hour: { utilization: 39, resets_at: resetAt(170) }, seven_day: { utilization: 46, resets_at: resetAt(7200) } },
+        { id: 3, email: 'account3@example.com', status: 'available', reset_count: 3, five_hour: { utilization: 80, resets_at: resetAt(41) }, seven_day: { utilization: 39, resets_at: resetAt(6900) } },
+        { id: 4, email: 'account4@example.com', status: 'cooldown', reset_count: 0, five_hour: { utilization: 100, resets_at: resetAt(76) }, seven_day: { utilization: 91, resets_at: resetAt(1830) } },
+        { id: 5, email: 'account5@example.com', status: 'unavailable', five_hour: null, seven_day: null },
+      ],
+    }
   }
   const res = await fetch(buildGatewayUrl('/v1/sub2api/quota'), {
     headers: { 'Authorization': 'Bearer ' + key },
   })
-  if (!res.ok) return null
+  if (!res.ok) throw new Error(t('keyUsage.poolFailed'))
   const data = await res.json()
+  if (!Array.isArray(data?.accounts)) throw new Error(t('keyUsage.poolFailed'))
   const normalize = (value: unknown): number | undefined => {
     if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
     return Math.min(100, Math.max(0, value))
   }
   const quota = {
+    accounts: data.accounts as PoolAccount[],
     remaining_5h_percent: normalize(data?.remaining_5h_percent),
     remaining_7d_percent: normalize(data?.remaining_7d_percent),
   }
-  return quota.remaining_5h_percent == null && quota.remaining_7d_percent == null ? null : quota
+  return quota
 }
 
 async function queryKey() {
@@ -958,6 +1064,8 @@ async function queryKey() {
   showLoading.value = true
   resultData.value = null
   groupQuota.value = null
+  poolPage.value = 1
+  poolError.value = false
 
   try {
     const data = await fetchUsage(key)
@@ -965,7 +1073,7 @@ async function queryKey() {
     try {
       groupQuota.value = await fetchGroupQuota(key)
     } catch {
-      groupQuota.value = null
+      poolError.value = true
     }
     showLoading.value = false
     showDatePicker.value = true
