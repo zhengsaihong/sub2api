@@ -119,13 +119,13 @@ func TestAccountOpsCustomWebhookTemplatePreservesEscapingAndCompactFields(t *tes
 		var decoded map[string]any
 		require.NoError(t, json.Unmarshal(body, &decoded))
 		require.Contains(t, string(body), `1234567890123456789`)
-		require.Equal(t, "上游账户余额不足\n账户：Example \"quote\" {{threshold}} (#17)\n余额：$2.5\n阈值：$3\n时间：2026-10-08 01:02:03", decoded["content"])
+		require.Equal(t, "上游账户余额不足\n账户：Example \"quote\" {{threshold}}\n余额：$2.5\n阈值：$3\n时间：2026-10-08 01:02:03", decoded["content"])
 		embeds, ok := decoded["embeds"].([]any)
 		require.True(t, ok)
 		require.Len(t, embeds, 1)
 		embed, ok := embeds[0].(map[string]any)
 		require.True(t, ok)
-		require.Equal(t, []any{`Example "quote" {{threshold}} (#17)`, "$2.5", "$3", "2026-10-08 01:02:03"}, embed["fields"])
+		require.Equal(t, []any{`Example "quote" {{threshold}}`, "$2.5", "$3", "2026-10-08 01:02:03"}, embed["fields"])
 		return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 	})}
 	cfg, err := svc.loadConfig(context.Background())

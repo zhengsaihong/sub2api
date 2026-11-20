@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func TestAccountOpsRobotNotificationContainsFourFields(t *testing.T) {
+func TestAccountOpsRobotNotificationFields(t *testing.T) {
 	value, restored, threshold, used, percent := 2.973, 11.053, 3.0, 92.0, 90.0
 	at := time.Date(2026, 10, 7, 5, 5, 26, 0, time.UTC)
 	for _, tc := range []struct {
@@ -67,11 +67,11 @@ func TestAccountOpsRobotNotificationContainsFourFields(t *testing.T) {
 						require.Equal(t, "### "+title, heading)
 						content = strings.ReplaceAll(fields, "**", "")
 					}
-					account := "ExampleKey (#18)"
+					header := ""
 					if tc.details != nil {
-						account += " · openai · 生产 / 对话、图片"
+						header = "平台：OpenAI\n"
 					}
-					require.Equal(t, "账户："+account+"\n余额："+tc.balance+"\n阈值："+tc.threshold+"\n时间：2026-10-07 13:05:26", content)
+					require.Equal(t, header+"账户：ExampleKey\n余额："+tc.balance+"\n阈值："+tc.threshold+"\n时间：2026-10-07 13:05:26", content)
 					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"errcode":0,"code":0}`)), Header: http.Header{}}, nil
 				})}
 				event := &AccountOpsEvent{AccountID: 18, AccountName: "ExampleKey", Kind: tc.kind, Phase: tc.phase, LastSeen: at, Occurrences: 17, Details: tc.details, HTTPStatus: 402, Signal: "balance_error_code"}

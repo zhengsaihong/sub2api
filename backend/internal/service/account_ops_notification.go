@@ -10,6 +10,8 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 type accountOpsMessage struct {
@@ -115,12 +117,6 @@ func (s *AccountOpsService) compactRobotMessage(e *AccountOpsEvent, title string
 	if account == "" {
 		account = "未命名账号"
 	}
-	if e.AccountID > 0 {
-		account = fmt.Sprintf("%s (#%d)", account, e.AccountID)
-	}
-	if e.Details != nil && e.Details.AccountRoute != "" {
-		account += " · " + strings.Join(strings.Fields(e.Details.AccountRoute), " ")
-	}
 	balance, threshold := "未获取", "未获取"
 	if e.Kind == "balance_low" || e.Kind == "weekly_quota" {
 		threshold = "不适用"
@@ -140,12 +136,16 @@ func (s *AccountOpsService) compactRobotMessage(e *AccountOpsEvent, title string
 			threshold = opsRobotAmount(*d.Threshold, d.Unit)
 		}
 	}
-	fields := [][2]string{
-		{"账户", account},
-		{"余额", balance},
-		{"阈值", threshold},
-		{"时间", e.LastSeen.In(s.timezone).Format("2006-01-02 15:04:05")},
+	var fields [][2]string
+	if e.Details != nil {
+		platform, _, _ := strings.Cut(e.Details.AccountRoute, " · ")
+		if spec, ok := domain.LookupPlatform(platform); ok {
+			fields = append(fields, [2]string{"平台", spec.DisplayName})
+		}
 	}
+	observedTime := e.LastSeen.In(s.timezone).Format("2006-01-02 15:04:05")
+	fields = append(fields, [2]string{"账户", account}, [2]string{"余额", balance},
+		[2]string{"阈值", threshold}, [2]string{"时间", observedTime})
 	plain := make([]string, 0, len(fields))
 	markdown := "### " + title
 	for _, field := range fields {
@@ -156,7 +156,7 @@ func (s *AccountOpsService) compactRobotMessage(e *AccountOpsEvent, title string
 	if e.Phase == "recovery" {
 		color = "green"
 	}
-	return accountOpsMessage{title: title, robotTitle: title, plain: strings.Join(plain, "\n"), markdown: markdown, color: color, account: account, balance: balance, threshold: threshold, observedTime: fields[3][1]}
+	return accountOpsMessage{title: title, robotTitle: title, plain: strings.Join(plain, "\n"), markdown: markdown, color: color, account: account, balance: balance, threshold: threshold, observedTime: observedTime}
 }
 
 func opsRobotAmount(value float64, unit string) string {
