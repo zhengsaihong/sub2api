@@ -114,7 +114,7 @@ func (r *accountOpsRepository) ObserveThreshold(ctx context.Context, e service.A
 		return err
 	}
 	if phase != "" {
-		raw, err := json.Marshal(e.Details)
+		raw, err := accountOpsEventDetails(ctx, tx, e)
 		if err != nil {
 			return err
 		}

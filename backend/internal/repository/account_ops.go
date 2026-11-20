@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -27,8 +28,57 @@ func accountOpsEventGroupID(e *service.AccountOpsEvent) string {
 func NewAccountOpsRepository(db *sql.DB) service.AccountOpsRepository {
 	return &accountOpsRepository{db: db}
 }
+
+// Capture the routing assignments when recording the event so retries and
+// recovery records identify the account as it was configured at that time.
+func accountOpsEventDetails(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, e service.AccountOpsEvent) ([]byte, error) {
+	rows, err := db.QueryContext(ctx, `SELECT a.platform, COALESCE(g.name,''), COALESCE(c.name,'')
+FROM accounts a
+LEFT JOIN account_groups ag ON ag.account_id=a.id
+LEFT JOIN groups g ON g.id=ag.group_id AND g.deleted_at IS NULL
+LEFT JOIN channel_groups cg ON cg.group_id=g.id
+LEFT JOIN channels c ON c.id=cg.channel_id
+WHERE a.id=$1 ORDER BY g.name, g.id`, e.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var platform string
+	var routes []string
+	for rows.Next() {
+		var group, channel string
+		if err := rows.Scan(&platform, &group, &channel); err != nil {
+			return nil, err
+		}
+		if group == "" {
+			continue
+		}
+		if channel != "" && channel != group {
+			group = channel + " / " + group
+		}
+		routes = append(routes, group)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if platform == "" {
+		return json.Marshal(e.Details)
+	}
+	var details service.AccountOpsDetails
+	if e.Details != nil {
+		details = *e.Details
+	}
+	details.AccountRoute = platform
+	if len(routes) > 0 {
+		details.AccountRoute += " · " + strings.Join(routes, "、")
+	}
+	return json.Marshal(details)
+}
+
 func (r *accountOpsRepository) Record(ctx context.Context, e service.AccountOpsEvent) error {
-	details, err := json.Marshal(e.Details)
+	details, err := accountOpsEventDetails(ctx, r.db, e)
 	if err != nil {
 		return err
 	}

@@ -170,10 +170,11 @@ describe('account operations tabs and independent saves', () => {
   })
   it('renders alert and recovery as different historical rows', async () => {
     const base = { account_id: 1, account_name: 'key', kind: 'balance_threshold' as const, signal: 'balance_threshold', http_status: 0, first_seen: '2026-10-07T12:00:00Z', last_seen: '2026-10-07T12:00:00Z', occurrences: 1, state: 'sent' as const, last_sent_at: '2026-10-07T12:00:00Z', next_send_at: '', attempts: 1 }
-    vi.mocked(getAccountOpsEvents).mockResolvedValue({ items: [{ ...base, id: '1', phase: 'alert' }, { ...base, id: '2', phase: 'recovery' }], has_more: false })
+    vi.mocked(getAccountOpsEvents).mockResolvedValue({ items: [{ ...base, id: '1', phase: 'alert', details: { account_route: 'grok · Grok 生产' } }, { ...base, id: '2', phase: 'recovery' }], has_more: false })
     const wrapper = create(); await flushPromises()
     await wrapper.get('[data-testid="account-ops-tab-records"]').trigger('click')
     expect(wrapper.findAll('[data-testid="notification-record"]')).toHaveLength(2)
+    expect(wrapper.get('[data-testid="notification-record"]').text()).toContain('grok · Grok 生产')
     expect(wrapper.text()).toContain('accountOps.phases.alert')
     expect(wrapper.text()).toContain('accountOps.phases.recovery')
     wrapper.unmount()

@@ -57,6 +57,7 @@
                 data-testid="notification-record">
                 <td class="px-5 py-4">
                   <p class="font-medium">{{ event.account_name }}</p>
+                  <p v-if="event.details?.account_route" class="mt-1 text-xs text-gray-500">{{ event.details.account_route }}</p>
                   <p class="mt-1 text-xs text-gray-500">#{{ event.account_id }} · {{ t(`accountOps.${event.kind}`) }}</p>
                 </td>
                 <td class="px-4 py-4"><span class="rounded px-2 py-1 text-xs"

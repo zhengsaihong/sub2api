@@ -44,6 +44,9 @@ func (s *AccountOpsService) notificationMessage(e *AccountOpsEvent) accountOpsMe
 		accountLabel = e.GroupName
 	}
 	fields := [][2]string{{"账号", fmt.Sprintf("%s（#%d）", accountLabel, e.AccountID)}, {"提醒原因", reason}}
+	if e.Details != nil && e.Details.AccountRoute != "" {
+		fields[0][1] += " · " + e.Details.AccountRoute
+	}
 	if e.Details != nil {
 		d := e.Details
 		if d.UsedPercent != nil {
@@ -114,6 +117,9 @@ func (s *AccountOpsService) compactRobotMessage(e *AccountOpsEvent, title string
 	}
 	if e.AccountID > 0 {
 		account = fmt.Sprintf("%s (#%d)", account, e.AccountID)
+	}
+	if e.Details != nil && e.Details.AccountRoute != "" {
+		account += " · " + strings.Join(strings.Fields(e.Details.AccountRoute), " ")
 	}
 	balance, threshold := "未获取", "未获取"
 	if e.Kind == "balance_low" || e.Kind == "weekly_quota" {

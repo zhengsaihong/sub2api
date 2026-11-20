@@ -54,6 +54,7 @@ type AccountOpsQuotaRule struct {
 	Window           string  `json:"window"`
 }
 type AccountOpsDetails struct {
+	AccountRoute     string     `json:"account_route,omitempty"`
 	UsedPercent      *float64   `json:"used_percent,omitempty"`
 	ThresholdPercent *float64   `json:"threshold_percent,omitempty"`
 	Window           string     `json:"window,omitempty"`

@@ -67,11 +67,21 @@ func TestAccountOpsRobotNotificationContainsFourFields(t *testing.T) {
 						require.Equal(t, "### "+title, heading)
 						content = strings.ReplaceAll(fields, "**", "")
 					}
-					require.Equal(t, "账户：ExampleKey (#18)\n余额："+tc.balance+"\n阈值："+tc.threshold+"\n时间：2026-10-07 13:05:26", content)
+					account := "ExampleKey (#18)"
+					if tc.details != nil {
+						account += " · openai · 生产 / 对话、图片"
+					}
+					require.Equal(t, "账户："+account+"\n余额："+tc.balance+"\n阈值："+tc.threshold+"\n时间：2026-10-07 13:05:26", content)
 					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"errcode":0,"code":0}`)), Header: http.Header{}}, nil
 				})}
 				event := &AccountOpsEvent{AccountID: 18, AccountName: "ExampleKey", Kind: tc.kind, Phase: tc.phase, LastSeen: at, Occurrences: 17, Details: tc.details, HTTPStatus: 402, Signal: "balance_error_code"}
+				if event.Details != nil {
+					event.Details.AccountRoute = "openai · 生产 / 对话、图片"
+				}
 				message := svc.notificationMessage(event)
+				if event.Details != nil {
+					require.Contains(t, message.html, "ExampleKey（#18） · openai · 生产 / 对话、图片")
+				}
 				require.Contains(t, message.html, "建议操作")
 				if tc.phase == "recovery" {
 					require.Contains(t, message.html, "恢复时余额")
