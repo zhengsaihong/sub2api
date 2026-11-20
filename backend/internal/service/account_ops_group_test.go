@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/stretchr/testify/require"
 	"sort"
 	"testing"
 	"time"
@@ -43,13 +44,13 @@ func TestAccountOpsGroupAssignmentUsesNewAPIUserID(t *testing.T) {
 	}
 }
 
-func TestAccountOpsGroupAssignmentManualGroupOverridesAutoGroup(t *testing.T) {
+func TestAccountOpsAssignmentIgnoresFormerGroup(t *testing.T) {
 	a := &Account{ID: 7, Type: AccountTypeAPIKey, Platform: PlatformOpenAI, Credentials: map[string]any{"base_url": "https://example.com"}}
 	c := AccountOpsConfig{Groups: []AccountOpsGroup{{ID: "manual-team1234", Name: "团队余额", AccountIDs: []int64{7}}}}
 
 	got := accountOpsGroupAssignment(a, c)
-	if got.ID != "manual-team1234" || got.Name != "团队余额" || got.Mode != "manual" {
-		t.Fatalf("manual group did not override auto assignment: %+v", got)
+	if got.ID != "account:7" || got.Name != a.Name || got.Mode != "account" {
+		t.Fatalf("former group still controls account identity: %+v", got)
 	}
 }
 
@@ -74,7 +75,7 @@ func (r *accountOpsGroupAccounts) ListAllWithFilters(context.Context, string, st
 	return accounts, nil
 }
 
-func TestAccountOpsThresholdScanEmitsOneEventForAGroup(t *testing.T) {
+func TestAccountOpsThresholdScanAssessesFormerMembersIndependently(t *testing.T) {
 	now := time.Now()
 	fresh := now.Add(time.Hour)
 	makeAccount := func(id int64, balance float64) *Account {
@@ -82,7 +83,7 @@ func TestAccountOpsThresholdScanEmitsOneEventForAGroup(t *testing.T) {
 			UpstreamBillingProbeExtraKey: &UpstreamBillingProbeSnapshot{Status: "ok", Balance: &UpstreamBalanceSnapshot{Status: "ok", ReceivedAt: &now, FreshUntil: &fresh, Data: map[string]any{"remaining": balance, "unit": "USD"}}},
 		}}
 	}
-	accounts := &accountOpsGroupAccounts{items: map[int64]*Account{1: makeAccount(1, 4), 2: makeAccount(2, 2)}}
+	accounts := &accountOpsGroupAccounts{items: map[int64]*Account{1: makeAccount(1, 4), 2: makeAccount(2, 8)}}
 	repo := &opsOnceRepoStub{}
 	svc := NewAccountOpsService(&accountOpsSettingsStub{}, repo, nil)
 	svc.SetNotificationDependencies(accounts, nil, false, "UTC")
@@ -92,10 +93,10 @@ func TestAccountOpsThresholdScanEmitsOneEventForAGroup(t *testing.T) {
 	cfg.BalanceThresholds = []AccountOpsBalanceRule{{AccountID: 1, Enabled: true, Threshold: 5, Unit: "USD"}, {AccountID: 2, Enabled: true, Threshold: 5, Unit: "USD"}}
 	svc.config.Store(cfg)
 	svc.scanBalances(context.Background())
-	if len(repo.events) != 1 || repo.observations[0] != "active" {
-		t.Fatalf("expected one active grouped event, got %d %v", len(repo.events), repo.observations)
+	if len(repo.events) != 2 || repo.observations[0] != "active" || repo.observations[1] != "resolved" {
+		t.Fatalf("expected independent active and resolved observations, got %d %v", len(repo.events), repo.observations)
 	}
-	if repo.events[0].GroupID == "" || repo.events[0].AccountID != 1 || repo.events[0].Details == nil || repo.events[0].Details.Balance == nil || *repo.events[0].Details.Balance != 4 {
+	if repo.events[0].GroupID != "account:1" || repo.events[1].GroupID != "account:2" || repo.events[0].Identity != opsAccountIdentity(accounts.items[1]) || repo.events[0].AccountID != 1 || repo.events[0].Details == nil || repo.events[0].Details.Balance == nil || *repo.events[0].Details.Balance != 4 {
 		t.Fatalf("expected first grouped account snapshot, got %+v", repo.events[0])
 	}
 }
@@ -183,4 +184,40 @@ func TestAccountOpsEnsureGroupsKeepsExplicitlyUngroupedAccountOut(t *testing.T) 
 	if len(got.UngroupedAccountIDs) != 1 || got.UngroupedAccountIDs[0] != 2 {
 		t.Fatalf("expected account 2 to remain explicitly ungrouped: %+v", got.UngroupedAccountIDs)
 	}
+}
+
+func TestAccountOpsIndividualRuleSurvivesRefreshWithoutCopyingToFormerMembers(t *testing.T) {
+	ctx := context.Background()
+	accounts := &accountOpsGroupAccounts{items: map[int64]*Account{
+		1: {ID: 1, Name: "first", Type: AccountTypeOAuth, Platform: PlatformOpenAI},
+		2: {ID: 2, Name: "second", Type: AccountTypeOAuth, Platform: PlatformOpenAI},
+		3: {ID: 3, Name: "new", Type: AccountTypeOAuth, Platform: PlatformOpenAI},
+	}}
+	settings := &accountOpsSettingsStub{}
+	svc := NewAccountOpsService(settings, &accountOpsRepoStub{}, nil)
+	svc.SetNotificationDependencies(accounts, nil, false, "UTC")
+	cfg := defaultAccountOpsConfig()
+	cfg.Groups = []AccountOpsGroup{{ID: "manual-former123", AccountIDs: []int64{1, 2, 3}}}
+	cfg.QuotaThresholds = []AccountOpsQuotaRule{
+		{AccountID: 1, Enabled: true, ThresholdPercent: 95, Window: "any"},
+		{AccountID: 2, Enabled: true, ThresholdPercent: 99, Window: "any"},
+	}
+	require.NoError(t, svc.SaveConfig(ctx, cfg))
+	threshold := 80.0
+	_, err := svc.SaveRule(ctx, 1, AccountOpsRuleUpdate{Metric: "quota", Enabled: true, ThresholdPercent: &threshold})
+	require.NoError(t, err)
+	svc.refreshConfig(ctx)
+	items, err := svc.ThresholdAccounts(ctx)
+	require.NoError(t, err)
+	require.Len(t, items, 3)
+	got := svc.currentConfig().QuotaThresholds
+	require.Len(t, got, 2, "new accounts must not inherit another account's rule")
+	require.Equal(t, 80.0, got[0].ThresholdPercent)
+	require.Equal(t, 99.0, got[1].ThresholdPercent)
+	_, err = svc.SaveRule(ctx, 1, AccountOpsRuleUpdate{Metric: "quota", EnabledOnly: true, Enabled: false})
+	require.NoError(t, err)
+	svc.refreshConfig(ctx)
+	got = svc.currentConfig().QuotaThresholds
+	require.False(t, got[0].Enabled)
+	require.True(t, got[1].Enabled)
 }

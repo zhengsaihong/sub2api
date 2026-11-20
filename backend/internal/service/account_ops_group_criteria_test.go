@@ -1,12 +1,13 @@
 package service
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestAccountOpsGroupCriteriaMatchesScannerAndIgnoresOrdering(t *testing.T) {
+func TestAccountOpsCriteriaKeepsEachAccountPolicyIndependent(t *testing.T) {
 	for _, kind := range []string{"balance_threshold", "quota_threshold"} {
 		t.Run(kind, func(t *testing.T) {
 			cfg := defaultAccountOpsConfig()
@@ -23,26 +24,21 @@ func TestAccountOpsGroupCriteriaMatchesScannerAndIgnoresOrdering(t *testing.T) {
 				{AccountID: 3, Enabled: false, ThresholdPercent: 70, Window: "any"},
 				{AccountID: 4, Enabled: true, ThresholdPercent: 50, Window: "any"},
 			}
-			want, enabled, alert, recovery := accountOpsGroupCriteria(cfg, kind, []accountOpsThresholdMember{{id: 2}, {id: 1}, {id: 3}})
-			got, gotEnabled, gotAlert, gotRecovery := cfg.ThresholdGroupCriteria("manual-example1", kind)
-			require.Equal(t, want, got)
-			require.Equal(t, []bool{enabled, alert, recovery}, []bool{gotEnabled, gotAlert, gotRecovery})
-			require.True(t, gotEnabled)
-			require.True(t, gotAlert)
-			require.False(t, gotRecovery)
-
-			cfg.Groups[0].AccountIDs = []int64{3, 1, 2}
-			cfg.BalanceThresholds[0], cfg.BalanceThresholds[1] = cfg.BalanceThresholds[1], cfg.BalanceThresholds[0]
-			cfg.QuotaThresholds[0], cfg.QuotaThresholds[1] = cfg.QuotaThresholds[1], cfg.QuotaThresholds[0]
-			reordered, _, _, _ := cfg.ThresholdGroupCriteria("manual-example1", kind)
-			require.Equal(t, got, reordered)
-
-			fallback, enabled, _, _ := cfg.ThresholdGroupCriteria("account:4", kind)
-			individual, _, _, _ := cfg.ThresholdCriteria(4, kind)
-			require.True(t, enabled)
-			require.Equal(t, individual, fallback)
-			missing, enabled, _, _ := cfg.ThresholdGroupCriteria("missing", kind)
-			require.Empty(t, missing)
+			for _, id := range []int64{1, 2, 3, 4} {
+				want, enabled, alert, recovery := cfg.ThresholdCriteria(id, kind)
+				got, gotEnabled, gotAlert, gotRecovery := cfg.ThresholdGroupCriteria("account:"+fmt.Sprint(id), kind)
+				if !enabled {
+					require.Empty(t, got)
+				} else {
+					require.Equal(t, want, got)
+				}
+				require.Equal(t, enabled, gotEnabled)
+				if enabled {
+					require.Equal(t, []bool{alert, recovery}, []bool{gotAlert, gotRecovery})
+				}
+			}
+			old, enabled, _, _ := cfg.ThresholdGroupCriteria("manual-example1", kind)
+			require.Empty(t, old)
 			require.False(t, enabled)
 		})
 	}

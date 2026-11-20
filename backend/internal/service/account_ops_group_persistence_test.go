@@ -69,7 +69,7 @@ func TestAccountOpsEnsureGroupsDoesNotRewritePersistedEmptyUngroupedAccounts(t *
 	require.Equal(t, raw, settings.raw)
 }
 
-func TestAccountOpsThresholdAccountsReusesGroupAccountRead(t *testing.T) {
+func TestAccountOpsThresholdAccountsReadsAccountsWithoutCreatingGroups(t *testing.T) {
 	accounts := &accountOpsGroupPersistenceAccounts{accountOpsGroupAccounts: accountOpsGroupAccounts{items: map[int64]*Account{
 		1: {ID: 1, Name: "key", Type: AccountTypeAPIKey, Platform: PlatformOpenAI, Credentials: map[string]any{"base_url": "https://example.com/v1"}},
 	}}}
@@ -79,10 +79,10 @@ func TestAccountOpsThresholdAccountsReusesGroupAccountRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.NotEmpty(t, items[0].GroupID)
-	require.Len(t, svc.currentConfig().Groups, 1)
-	require.Equal(t, 2, accounts.lists, "initial group persistence requires a fresh account snapshot")
+	require.Empty(t, svc.currentConfig().Groups)
+	require.Equal(t, 1, accounts.lists, "listing accounts must not reconcile or write groups")
 
 	_, err = svc.ThresholdAccounts(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, 3, accounts.lists, "unchanged groups reuse the account list loaded for the page")
+	require.Equal(t, 2, accounts.lists, "each page refresh reads accounts once")
 }

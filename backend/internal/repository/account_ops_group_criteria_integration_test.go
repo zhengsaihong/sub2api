@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func groupCriteriaFixture(t *testing.T, kind string) (service.AccountOpsConfig, service.AccountOpsEvent) {
+func accountCriteriaFixture(t *testing.T, kind string) (service.AccountOpsConfig, service.AccountOpsEvent) {
 	t.Helper()
 	ids := make([]int64, 2)
 	for i := range ids {
@@ -31,16 +31,16 @@ func groupCriteriaFixture(t *testing.T, kind string) (service.AccountOpsConfig, 
 			cfg.QuotaThresholds = append(cfg.QuotaThresholds, service.AccountOpsQuotaRule{AccountID: id, Enabled: true, ThresholdPercent: 20, Window: "any"})
 		}
 	}
-	criteria, enabled, _, _ := cfg.ThresholdGroupCriteria(groupID, kind)
+	criteria, enabled, _, _ := cfg.ThresholdGroupCriteria(fmt.Sprintf("account:%d", ids[0]), kind)
 	require.True(t, enabled)
-	return cfg, service.AccountOpsEvent{AccountID: ids[0], GroupID: groupID, Kind: kind, Identity: groupID, Criteria: criteria}
+	return cfg, service.AccountOpsEvent{AccountID: ids[0], GroupID: fmt.Sprintf("account:%d", ids[0]), Kind: kind, Identity: "account-credentials", Criteria: criteria}
 }
 
-func TestAccountOpsGroupedCriteriaSurvivesRetryAndMemberOrdering(t *testing.T) {
+func TestAccountOpsIndividualCriteriaSurvivesRetryAndMemberOrdering(t *testing.T) {
 	ctx := context.Background()
 	for _, kind := range []string{"balance_threshold", "quota_threshold"} {
 		t.Run(kind, func(t *testing.T) {
-			cfg, e := groupCriteriaFixture(t, kind)
+			cfg, e := accountCriteriaFixture(t, kind)
 			repo := NewAccountOpsRepository(integrationDB).(*accountOpsRepository)
 			require.NoError(t, repo.ObserveThreshold(ctx, e, "active", time.Now(), true, true))
 			first, err := repo.Claim(ctx)
@@ -48,7 +48,7 @@ func TestAccountOpsGroupedCriteriaSurvivesRetryAndMemberOrdering(t *testing.T) {
 			require.NotNil(t, first)
 			require.NoError(t, repo.Complete(ctx, first, "failed", 5*time.Minute))
 
-			// Ordering does not change the composite fingerprint or reset the episode.
+			// Reordering rules or former memberships must not reset the account episode.
 			cfg.Groups[0].AccountIDs[0], cfg.Groups[0].AccountIDs[1] = cfg.Groups[0].AccountIDs[1], cfg.Groups[0].AccountIDs[0]
 			if kind == "balance_threshold" {
 				cfg.BalanceThresholds[0], cfg.BalanceThresholds[1] = cfg.BalanceThresholds[1], cfg.BalanceThresholds[0]
@@ -60,7 +60,7 @@ func TestAccountOpsGroupedCriteriaSurvivesRetryAndMemberOrdering(t *testing.T) {
 			var state string
 			var delayKept bool
 			require.NoError(t, integrationDB.QueryRow(`SELECT state,next_send_at>NOW()+INTERVAL '4 minutes' FROM account_ops_threshold_events WHERE id=$1`, first.ID).Scan(&state, &delayKept))
-			require.Equal(t, "failed", state, "an unchanged group must retain its retry")
+			require.Equal(t, "failed", state, "an unchanged account must retain its retry")
 			require.True(t, delayKept)
 			waiting, err := restarted.Claim(ctx)
 			require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestAccountOpsGroupedCriteriaSurvivesRetryAndMemberOrdering(t *testing.T) {
 	}
 }
 
-func TestAccountOpsGroupedCriteriaSuppressesRealConfigChanges(t *testing.T) {
+func TestAccountOpsIndividualCriteriaSuppressesRealConfigChanges(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name     string
@@ -92,22 +92,20 @@ func TestAccountOpsGroupedCriteriaSuppressesRealConfigChanges(t *testing.T) {
 				c.BalanceThresholds[i].Enabled = false
 			}
 		}},
-		{"member disabled", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds[1].Enabled = false }},
-		{"rule deleted", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds = c.BalanceThresholds[:1] }},
-		{"member removed", false, func(c *service.AccountOpsConfig) { c.Groups[0].AccountIDs = c.Groups[0].AccountIDs[:1] }},
-		{"group deleted", false, func(c *service.AccountOpsConfig) { c.Groups = nil }},
-		{"threshold changed", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds[1].Threshold++ }},
-		{"unit changed", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds[1].Unit = "CNY" }},
+		{"account disabled", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds[0].Enabled = false }},
+		{"rule deleted", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds = c.BalanceThresholds[1:] }},
+		{"threshold changed", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds[0].Threshold++ }},
+		{"unit changed", false, func(c *service.AccountOpsConfig) { c.BalanceThresholds[0].Unit = "CNY" }},
 		{"alert disabled", false, func(c *service.AccountOpsConfig) {
 			flag := false
 			for i := range c.BalanceThresholds {
 				c.BalanceThresholds[i].NotifyAlert = &flag
 			}
 		}},
-		{"recovery disabled", true, func(c *service.AccountOpsConfig) { flag := false; c.BalanceThresholds[1].NotifyRecovery = &flag }},
+		{"recovery disabled", true, func(c *service.AccountOpsConfig) { flag := false; c.BalanceThresholds[0].NotifyRecovery = &flag }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, e := groupCriteriaFixture(t, "balance_threshold")
+			cfg, e := accountCriteriaFixture(t, "balance_threshold")
 			repo := NewAccountOpsRepository(integrationDB).(*accountOpsRepository)
 			now := time.Now()
 			require.NoError(t, repo.ObserveThreshold(ctx, e, "active", now, true, true))
@@ -130,9 +128,9 @@ func TestAccountOpsGroupedCriteriaSuppressesRealConfigChanges(t *testing.T) {
 	}
 }
 
-func TestAccountOpsGroupedCriteriaConfigSaveKeepsPendingEvent(t *testing.T) {
+func TestAccountOpsIndividualCriteriaConfigSaveKeepsPendingEvent(t *testing.T) {
 	ctx := context.Background()
-	cfg, e := groupCriteriaFixture(t, "balance_threshold")
+	cfg, e := accountCriteriaFixture(t, "balance_threshold")
 	repo := NewAccountOpsRepository(integrationDB).(*accountOpsRepository)
 	require.NoError(t, repo.ObserveThreshold(ctx, e, "active", time.Now(), true, true))
 	// Use a rollback-only transaction so the shared settings fixture is unchanged.
@@ -147,10 +145,10 @@ func TestAccountOpsGroupedCriteriaConfigSaveKeepsPendingEvent(t *testing.T) {
 	require.Equal(t, "pending", state)
 }
 
-func TestAccountOpsGroupedCriteriaIdleCheckUsesWholeGroup(t *testing.T) {
+func TestAccountOpsIndividualCriteriaIdleCheckIgnoresOtherAccounts(t *testing.T) {
 	ctx := context.Background()
-	cfg, e := groupCriteriaFixture(t, "balance_threshold")
-	cfg.BalanceThresholds[0].Enabled = false
+	cfg, e := accountCriteriaFixture(t, "balance_threshold")
+	cfg.BalanceThresholds[1].Enabled = false
 	e.Criteria, _, _, _ = cfg.ThresholdGroupCriteria(e.GroupID, e.Kind)
 	repo := NewAccountOpsRepository(integrationDB).(*accountOpsRepository)
 	require.NoError(t, repo.ObserveThreshold(ctx, e, "resolved", time.Now(), true, true))
@@ -160,11 +158,11 @@ func TestAccountOpsGroupedCriteriaIdleCheckUsesWholeGroup(t *testing.T) {
 	readOnlyDB.SetMaxOpenConns(1)
 	_, err = readOnlyDB.ExecContext(ctx, `SET default_transaction_read_only=on`)
 	require.NoError(t, err)
-	require.NoError(t, NewAccountOpsRepository(readOnlyDB).SuppressDisabled(ctx, cfg), "a disabled representative does not invalidate an enabled group")
+	require.NoError(t, NewAccountOpsRepository(readOnlyDB).SuppressDisabled(ctx, cfg), "disabling another account must not invalidate this account")
 
-	cfg.Groups = nil
+	cfg.BalanceThresholds[0].Enabled = false
 	require.NoError(t, repo.SuppressDisabled(ctx, cfg))
 	var criteria string
 	require.NoError(t, integrationDB.QueryRow(`SELECT criteria FROM account_ops_threshold_monitors WHERE group_id=$1`, e.GroupID).Scan(&criteria))
-	require.Equal(t, "invalid", criteria, "a deleted group is invalidated even with no pending event")
+	require.Equal(t, "invalid", criteria, "a disabled account is invalidated even with no pending event")
 }

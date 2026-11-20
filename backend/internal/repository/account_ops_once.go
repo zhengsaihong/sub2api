@@ -210,10 +210,6 @@ func (r *accountOpsRepository) suppressTransitions(ctx context.Context, exec ops
 			rules = append(rules, rule{groupID, kind, criteria, a, b})
 		}
 	}
-	for _, group := range c.Groups {
-		addRule(group.ID, "balance_threshold")
-		addRule(group.ID, "quota_threshold")
-	}
 	for _, v := range c.BalanceThresholds {
 		addRule("account:"+strconv.FormatInt(v.AccountID, 10), "balance_threshold")
 	}

@@ -41,29 +41,10 @@ type AccountOpsGroupView struct {
 	AccountIDs  []int64 `json:"account_ids"`
 }
 
-// accountOpsGroupAssignment resolves only persisted membership. Automatic
-// discovery is kept in legacyAccountOpsGroupAssignment for one-time bootstrap.
-func accountOpsGroupAssignment(a *Account, c AccountOpsConfig) AccountOpsGroupAssignment {
+// Each account has its own notification identity, regardless of old memberships.
+func accountOpsGroupAssignment(a *Account, _ AccountOpsConfig) AccountOpsGroupAssignment {
 	if a == nil {
 		return AccountOpsGroupAssignment{}
-	}
-	for _, group := range c.Groups {
-		for _, id := range group.AccountIDs {
-			if id == a.ID {
-				name := strings.TrimSpace(group.Name)
-				if name == "" {
-					name = a.Name
-				}
-				provider, site, _ := accountOpsUpstreamIdentity(a)
-				if group.Provider != "" {
-					provider = group.Provider
-				}
-				if group.Site != "" {
-					site = canonicalAccountOpsSite(group.Site)
-				}
-				return AccountOpsGroupAssignment{ID: group.ID, Name: name, DefaultName: name, Provider: provider, Site: site, Mode: "manual"}
-			}
-		}
 	}
 	provider, site, _ := accountOpsUpstreamIdentity(a)
 	id := "account:" + strconv.FormatInt(a.ID, 10)

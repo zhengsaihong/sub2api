@@ -181,7 +181,7 @@ func (s *AccountOpsService) Start() {
 }
 
 // Request observations drain independently of notification delivery.
-// Only the full node reconciles shared manual groups and delivers the shared
+// Only the full node scans account thresholds and delivers the shared
 // notification queue; gateways still reload settings and persist local events.
 func (s *AccountOpsService) start(runSharedJobs bool) {
 	s.lifecycle.Lock()
@@ -194,7 +194,7 @@ func (s *AccountOpsService) start(runSharedJobs bool) {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
-		s.refreshConfig(ctx, runSharedJobs)
+		s.refreshConfig(ctx)
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -212,7 +212,7 @@ func (s *AccountOpsService) start(runSharedJobs bool) {
 					s.failures.Add(1)
 				}
 			case <-ticker.C:
-				if s.refreshConfig(ctx, runSharedJobs) && runSharedJobs {
+				if s.refreshConfig(ctx) && runSharedJobs {
 					s.scanBalances(ctx)
 					s.deliver(ctx)
 				}
@@ -229,7 +229,7 @@ func (s *AccountOpsService) Stop() {
 		s.wg.Wait()
 	}
 }
-func (s *AccountOpsService) refreshConfig(ctx context.Context, reconcileGroups bool) bool {
+func (s *AccountOpsService) refreshConfig(ctx context.Context) bool {
 	query, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	c, err := s.GetConfig(query)
@@ -237,14 +237,6 @@ func (s *AccountOpsService) refreshConfig(ctx context.Context, reconcileGroups b
 		s.config.Store(defaultAccountOpsConfig())
 		s.failures.Add(1)
 		return false
-	}
-	if reconcileGroups && s.accounts != nil {
-		if reconciled, reconcileErr := s.ensureManualAccountOpsGroups(query); reconcileErr != nil {
-			s.failures.Add(1)
-			return false
-		} else {
-			c = reconciled
-		}
 	}
 	if err = s.repo.SuppressDisabled(query, c); err != nil {
 		s.failures.Add(1)

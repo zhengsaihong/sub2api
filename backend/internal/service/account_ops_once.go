@@ -99,7 +99,8 @@ func (s *AccountOpsService) observeThreshold(ctx context.Context, a *Account, id
 		return nil
 	}
 	criteria, enabled, alert, recovery := opsCriteria(c, id, kind)
-	e := AccountOpsEvent{AccountID: id, Kind: kind, Criteria: criteria}
+	group := thresholdAccountGroup(a, id, c)
+	e := AccountOpsEvent{AccountID: id, AccountName: group.Name, GroupID: group.ID, GroupName: group.Name, Kind: kind, Criteria: criteria}
 	state := "unknown"
 	if invalid || !enabled {
 		state = "invalid"

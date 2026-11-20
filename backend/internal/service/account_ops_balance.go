@@ -273,10 +273,7 @@ func (s *AccountOpsService) thresholdAccounts(ctx context.Context, apiOnly bool)
 		return nil, err
 	}
 	items := []AccountOpsBalanceAccount{}
-	c, err := s.ensureManualAccountOpsGroupsFromAccounts(ctx, accounts)
-	if err != nil {
-		return nil, err
-	}
+	c := s.currentConfig()
 	now := time.Now()
 	for i := range accounts {
 		a := &accounts[i]
@@ -358,9 +355,6 @@ func (s *AccountOpsService) assessThreshold(ctx context.Context, a *Account, kin
 	}
 	group := accountOpsGroupAssignment(a, c)
 	e := &AccountOpsEvent{AccountID: a.ID, AccountName: a.Name, GroupID: group.ID, GroupName: group.Name, Kind: kind, Signal: kind, Identity: opsAccountIdentity(a)}
-	if group.Mode != "account" {
-		e.Identity = group.ID
-	}
 	if kind == "balance_threshold" && a.Type == AccountTypeAPIKey {
 		for _, r := range c.BalanceThresholds {
 			if r.AccountID == a.ID && r.Enabled {
@@ -418,8 +412,7 @@ type accountOpsThresholdMember struct {
 	lookupErr error
 }
 
-// thresholdRuleIDs keeps the configured rule set stable while scanBalances
-// groups those accounts by their upstream identity. Disabled rules are kept in
+// thresholdRuleIDs keeps the configured account rule set stable. Disabled rules are kept in
 // the scan so an old episode is explicitly invalidated instead of lingering.
 func thresholdRuleIDs(c AccountOpsConfig, kind string) []int64 {
 	ids := make([]int64, 0)
@@ -484,22 +477,12 @@ func groupAccountID(members []accountOpsThresholdMember) int64 {
 	return members[0].id
 }
 
-// Keep deleted or temporarily unreadable accounts in their configured group so
-// both scanning and delivery rechecks can invalidate or defer the same episode.
+// Missing accounts retain their own monitor identity during invalidation.
 func thresholdAccountGroup(a *Account, id int64, c AccountOpsConfig) AccountOpsGroupAssignment {
 	if a != nil {
 		return accountOpsGroupAssignment(a, c)
 	}
-	assignment := AccountOpsGroupAssignment{ID: "account:" + fmt.Sprint(id), Name: fmt.Sprint(id), DefaultName: fmt.Sprint(id), Mode: "account"}
-	for _, configured := range c.Groups {
-		for _, memberID := range configured.AccountIDs {
-			if memberID == id {
-				name := strings.TrimSpace(configured.Name)
-				assignment = AccountOpsGroupAssignment{ID: configured.ID, Name: name, DefaultName: name, Provider: "manual", Mode: "manual"}
-			}
-		}
-	}
-	return assignment
+	return AccountOpsGroupAssignment{ID: "account:" + fmt.Sprint(id), Name: fmt.Sprint(id), DefaultName: fmt.Sprint(id), Mode: "account"}
 }
 
 func (s *AccountOpsService) loadThresholdGroupMembers(ctx context.Context, groupID, kind string, c AccountOpsConfig) (AccountOpsGroupAssignment, []accountOpsThresholdMember, error) {
@@ -553,32 +536,22 @@ func (s *AccountOpsService) scanBalances(ctx context.Context) {
 	accounts := s.loadThresholdAccounts(ctx, ids)
 
 	for _, kind := range []string{"balance_threshold", "quota_threshold"} {
-		groups := map[string]struct {
-			assignment AccountOpsGroupAssignment
-			members    []accountOpsThresholdMember
-		}{}
 		for _, id := range thresholdRuleIDs(c, kind) {
-			a, err := accounts[id].account, accounts[id].lookupErr
-			if err != nil && !errors.Is(err, ErrAccountNotFound) {
+			member := accounts[id]
+			a := member.account
+			if member.lookupErr != nil {
 				a = nil
 			}
-			assignment := thresholdAccountGroup(a, id, c)
-			key := assignment.ID
-			entry := groups[key]
-			entry.assignment = assignment
-			entry.members = append(entry.members, accountOpsThresholdMember{id: id, account: a, lookupErr: err})
-			groups[key] = entry
-		}
-		for _, group := range groups {
 			query, cancel := context.WithTimeout(ctx, 5*time.Second)
-			observeErr := s.observeThresholdGroup(query, group.assignment, group.members, kind, c, time.Now())
+			err := s.observeThreshold(query, a, id, kind, c, time.Now(), errors.Is(member.lookupErr, ErrAccountNotFound))
 			cancel()
-			if observeErr != nil {
+			if err != nil {
 				s.failures.Add(1)
 			}
 		}
 	}
 }
+
 func (s *AccountOpsService) recheckThreshold(ctx context.Context, e *AccountOpsEvent, c AccountOpsConfig) (string, error) {
 	if s.accounts == nil {
 		return "failed", errors.New("account repository unavailable")
@@ -595,53 +568,10 @@ func (s *AccountOpsService) recheckThreshold(ctx context.Context, e *AccountOpsE
 	if a == nil {
 		return "suppressed", nil
 	}
-	group := accountOpsGroupAssignment(a, c)
-	if e.GroupID != "" {
-		if strings.HasPrefix(e.GroupID, "account:") {
-			if group.ID != e.GroupID {
-				return "suppressed", nil
-			}
-			if e.Identity != "" && group.Mode == "account" && opsAccountIdentity(a) != e.Identity {
-				return "suppressed", nil
-			}
-		} else {
-			group, members, err := s.loadThresholdGroupMembers(query, e.GroupID, e.Kind, c)
-			if err != nil {
-				return "failed", err
-			}
-			if group.ID == "" || len(members) == 0 {
-				return "suppressed", nil
-			}
-			criteria, enabled, alert, recovery := accountOpsGroupCriteria(c, e.Kind, members)
-			if !enabled || (e.Criteria != "" && criteria != e.Criteria) || (e.Phase == "recovery" && !recovery) || (e.Phase != "recovery" && !alert) {
-				return "suppressed", nil
-			}
-			if e.Phase != "" {
-				if repo, ok := s.repo.(accountOpsThresholdRepository); ok {
-					valid, err := repo.ThresholdEventEligible(query, e)
-					if err != nil {
-						return "failed", err
-					}
-					if !valid {
-						return "suppressed", nil
-					}
-				}
-			}
-			if e.Phase == "recovery" {
-				return "active", nil
-			}
-			fresh, state := s.assessThresholdGroup(query, group, members, e.Kind, c, time.Now())
-			if state == "active" && fresh != nil {
-				e.Details = fresh.Details
-				e.AccountName = fresh.AccountName
-				e.GroupName = fresh.GroupName
-			}
-			if e.Phase == "alert" && state != "active" {
-				return "deferred", nil
-			}
-			return state, nil
-		}
-	} else if e.Identity != "" && opsAccountIdentity(a) != e.Identity {
+	if e.GroupID != "" && e.GroupID != "account:"+fmt.Sprint(a.ID) {
+		return "suppressed", nil
+	}
+	if e.Identity != "" && opsAccountIdentity(a) != e.Identity {
 		return "suppressed", nil
 	}
 	criteria, enabled, alert, recovery := opsCriteria(c, e.AccountID, e.Kind)
