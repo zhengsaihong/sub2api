@@ -537,6 +537,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/account-ops',
+    name: 'AdminAccountOps',
+    component: () => import('@/views/admin/AccountOpsView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Account operations', titleKey: 'accountOps.title', descriptionKey: 'accountOps.description' }
+  },
+  {
     path: '/admin/accounts',
     name: 'AdminAccounts',
     component: () => import('@/views/admin/AccountsView.vue'),
