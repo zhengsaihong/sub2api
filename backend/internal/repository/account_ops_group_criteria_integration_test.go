@@ -166,3 +166,36 @@ func TestAccountOpsIndividualCriteriaIdleCheckIgnoresOtherAccounts(t *testing.T)
 	require.NoError(t, integrationDB.QueryRow(`SELECT criteria FROM account_ops_threshold_monitors WHERE group_id=$1`, e.GroupID).Scan(&criteria))
 	require.Equal(t, "invalid", criteria, "a disabled account is invalidated even with no pending event")
 }
+
+func TestAccountOpsIndividualMonitorConversionPreservesEpisode(t *testing.T) {
+	ctx := context.Background()
+	cfg, event := accountCriteriaFixture(t, "balance_threshold")
+	repo := NewAccountOpsRepository(integrationDB).(*accountOpsRepository)
+	oldID := cfg.Groups[0].ID
+	newID := event.GroupID
+	event.GroupID, event.Identity = oldID, oldID
+	now := time.Now()
+	require.NoError(t, repo.ObserveThreshold(ctx, event, "active", now, true, true))
+	original, err := repo.Claim(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, original)
+	require.NoError(t, repo.Complete(ctx, original, "sent", time.Hour))
+
+	// The deployment converts only verified single-account monitor keys. It
+	// preserves the episode and adopts account credentials on the next scan.
+	_, err = integrationDB.Exec(`UPDATE account_ops_threshold_monitors SET group_id=$1,identity='' WHERE group_id=$2 AND kind=$3`, newID, oldID, event.Kind)
+	require.NoError(t, err)
+	event.GroupID, event.Identity = newID, "account-credentials"
+	require.NoError(t, repo.ObserveThreshold(ctx, event, "active", now.Add(time.Second), true, true))
+	duplicate, err := repo.Claim(ctx)
+	require.NoError(t, err)
+	require.Nil(t, duplicate, "cutover must not resend an already notified adverse episode")
+	require.NoError(t, repo.ObserveThreshold(ctx, event, "resolved", now.Add(2*time.Second), true, true))
+	require.NoError(t, repo.ObserveThreshold(ctx, event, "resolved", now.Add(17*time.Second), true, true))
+	recovery, err := repo.Claim(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, recovery)
+	require.Equal(t, "recovery", recovery.Phase)
+	require.Equal(t, original.EpisodeID, recovery.EpisodeID)
+	require.Equal(t, newID, recovery.GroupID)
+}
