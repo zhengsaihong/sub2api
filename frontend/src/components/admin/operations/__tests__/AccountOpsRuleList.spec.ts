@@ -20,6 +20,20 @@ function create() {
 }
 
 describe('individual account rule selection', () => {
+  it('groups interleaved accounts by platform and counts only matching rows', async () => {
+    const wrapper = create()
+    await wrapper.setProps({ accounts: [accounts[0], { ...accounts[1], platform: 'grok' }, accounts[2]] })
+    const sections = wrapper.findAll('tbody')
+    expect(sections.map(section => section.get('th').text())).toEqual([
+      'Grokadmin.groups.accountsCount:{"count":1}', 'OpenAIadmin.groups.accountsCount:{"count":2}'
+    ])
+    expect(sections[1].findAll('[data-testid^="rule-row-"]').map(row => row.attributes('data-testid'))).toEqual(['rule-row-1', 'rule-row-3'])
+    await wrapper.get('input[aria-label="accountOps.search"]').setValue('Gamma')
+    expect(wrapper.findAll('tbody')).toHaveLength(1)
+    expect(wrapper.get('tbody th').text()).toContain('{"count":1}')
+    wrapper.unmount()
+  })
+
   it('selects only the explicitly checked accounts for bulk editing', async () => {
     const wrapper = create()
     expect(wrapper.get('[data-testid="select-visible-accounts"]').attributes('disabled')).toBeUndefined()

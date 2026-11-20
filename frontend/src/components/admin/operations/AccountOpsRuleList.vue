@@ -49,14 +49,20 @@
             <th class="px-5 py-3 text-right">{{ t('common.actions') }}</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-for="row in filtered" :key="row.account.account_id" class="border-t border-gray-100 dark:border-dark-700" :data-testid="`rule-row-${row.account.account_id}`">
+        <tbody v-for="[platform, platformRows] in byPlatform" :key="platform">
+          <tr>
+            <th scope="rowgroup" colspan="6" class="border-y border-gray-200 bg-gray-100 px-5 py-2.5 dark:border-dark-700 dark:bg-dark-800">
+              <span class="font-semibold">{{ platformLabel(platform) }}</span>
+              <span class="ml-2 text-xs font-normal text-gray-500">{{ t('admin.groups.accountsCount', { count: platformRows.length }) }}</span>
+            </th>
+          </tr>
+          <tr v-for="row in platformRows" :key="row.account.account_id" class="border-t border-gray-100 dark:border-dark-700" :data-testid="`rule-row-${row.account.account_id}`">
             <td class="py-4 pl-5 pr-2">
               <input type="checkbox" :data-testid="`select-account-${row.account.account_id}`" :aria-label="t('accountOps.selectAccount', { name: row.account.account_name })" :checked="selectedIds.has(row.account.account_id)" :disabled="selectionUnavailable" @change="selectAccount(row.account.account_id, ($event.target as HTMLInputElement).checked)" />
             </td>
             <td class="px-3 py-4">
               <p class="font-medium text-gray-900 dark:text-gray-100">{{ row.account.account_name }}</p>
-              <p class="mt-1 text-xs text-gray-500">#{{ row.account.account_id }} · {{ row.account.platform }} · {{ row.account.type === 'apikey' ? 'API Key' : 'OAuth' }}</p>
+              <p class="mt-1 text-xs text-gray-500">#{{ row.account.account_id }} · {{ row.account.type === 'apikey' ? 'API Key' : 'OAuth' }}</p>
             </td>
             <td class="px-4 py-4 text-xs text-gray-500">
               <span v-if="row.account.type === 'apikey'" class="block">{{ t('accountOps.balanceMetric') }}</span>
@@ -98,6 +104,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccountOpsConfig, AccountOpsThresholdAccount } from '@/api/admin/accountOps'
+import { platformLabel } from '@/utils/platformColors'
 
 interface AccountRow {
   account: AccountOpsThresholdAccount
@@ -144,7 +151,17 @@ const filtered = computed(() => {
   const needle = search.value.trim().toLowerCase()
   return rows.value.filter(row => (type.value === 'all' || row.account.type === type.value)
     && (state.value === 'all' || row.state === state.value)
-    && (!needle || `${row.account.account_name} ${row.account.account_id} ${row.account.platform}`.toLowerCase().includes(needle)))
+    && (!needle || `${row.account.account_name} ${row.account.account_id} ${row.account.platform} ${platformLabel(row.account.platform)}`.toLowerCase().includes(needle)))
+})
+const byPlatform = computed(() => {
+  const groups = new Map<string, AccountRow[]>()
+  for (const row of filtered.value) {
+    const platform = row.account.platform
+    const group = groups.get(platform)
+    if (group) group.push(row)
+    else groups.set(platform, [row])
+  }
+  return [...groups].sort(([a], [b]) => platformLabel(a).localeCompare(platformLabel(b)))
 })
 const selectionUnavailable = computed(() => props.busy || props.loading || !props.ready || !!props.error)
 const selectedRows = computed(() => filtered.value.filter(row => selectedIds.value.has(row.account.account_id)))
