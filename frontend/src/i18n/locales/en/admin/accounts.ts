@@ -249,6 +249,8 @@ export default {
         unschedulable: 'Unschedulable',
         rateLimitedUntil: 'Rate limited and removed from scheduling. Auto resumes at {time}',
         rateLimitedAutoResume: 'Auto resumes in {time}',
+        imageRateLimited: 'Images rate limited',
+        imageRateLimitedUntil: 'Image capability limited until {time}; text scheduling is unaffected',
         modelRateLimitedUntil: '{model} rate limited until {time}',
         modelCreditOveragesUntil: '{model} using AI Credits until {time}',
         creditsExhausted: 'Credits Exhausted',

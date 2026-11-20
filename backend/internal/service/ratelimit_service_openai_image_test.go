@@ -21,9 +21,9 @@ func TestIsOpenAIImageRateLimitError(t *testing.T) {
 	imageBody := []byte(`{"error":{"message":"Rate limit reached for gpt-image-2-codex (for limit gpt-image) in organization org on input-images per min: Limit 4000, Used 4000. Please try again in 467ms."}}`)
 	textBody := []byte(`{"error":{"message":"Rate limit reached for gpt-5.4 in organization org on tokens per min: Limit 30000, Used 30000. Please try again in 1s."}}`)
 
-	require.True(t, isOpenAIImageRateLimitError(http.StatusTooManyRequests, imageBody))
-	require.False(t, isOpenAIImageRateLimitError(http.StatusTooManyRequests, textBody))
-	require.False(t, isOpenAIImageRateLimitError(http.StatusBadRequest, imageBody))
+	require.True(t, isOpenAIImageRateLimitError(context.Background(), http.StatusTooManyRequests, imageBody))
+	require.False(t, isOpenAIImageRateLimitError(context.Background(), http.StatusTooManyRequests, textBody))
+	require.False(t, isOpenAIImageRateLimitError(context.Background(), http.StatusBadRequest, imageBody))
 }
 
 func TestRateLimitService_HandleOpenAIImageRateLimit_ParsesTryAgainCooldown(t *testing.T) {
@@ -355,4 +355,68 @@ func TestIsOpenAIImageCapabilityLossError(t *testing.T) {
 	require.True(t, isOpenAIImageCapabilityLossError(http.StatusBadRequest, capabilityLossBody))
 	require.False(t, isOpenAIImageCapabilityLossError(http.StatusBadRequest, genericBadRequestBody))
 	require.False(t, isOpenAIImageCapabilityLossError(http.StatusTooManyRequests, capabilityLossBody))
+}
+
+// Native image quota headers describe that endpoint, not the text quota shown
+// in the account list. Exercise the real forwarding path with a generic error.
+func TestForwardImagesGeneric429KeepsTextAccountAvailable(t *testing.T) {
+	for _, accountType := range []string{AccountTypeOAuth, AccountTypeAPIKey} {
+		for _, endpoint := range []string{"/v1/images/generations", "/v1/images/edits"} {
+			t.Run(accountType+endpoint, func(t *testing.T) {
+				repo := &nativeImages429Repo{}
+				body := []byte(`{"model":"gpt-image-2","prompt":"fixture"}`)
+				req := httptest.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = req
+				headers := make(http.Header)
+				headers.Set("X-Codex-Primary-Used-Percent", "100")
+				headers.Set("X-Codex-Primary-Window-Minutes", "300")
+				headers.Set("X-Codex-Primary-Reset-After-Seconds", "1800")
+				headers.Set("Retry-After", "1800")
+				svc := &OpenAIGatewayService{
+					rateLimitService: &RateLimitService{accountRepo: repo},
+					httpUpstream:     &httpUpstreamRecorder{resp: &http.Response{StatusCode: 429, Header: headers, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"The usage limit has been reached"}}`))}},
+				}
+				account := &Account{ID: 723, Platform: PlatformOpenAI, Type: accountType, Status: StatusActive, Schedulable: true, Credentials: map[string]any{"access_token": "fixture", "api_key": "fixture"}}
+				parsed := &OpenAIImagesRequest{Model: "gpt-image-2", Prompt: "fixture", Endpoint: endpoint, InputImageURLs: []string{"https://example.com/fixture.png"}}
+				before := time.Now()
+				_, err := svc.ForwardImages(context.Background(), c, account, body, parsed, "")
+				var failover *UpstreamFailoverError
+				require.ErrorAs(t, err, &failover)
+				require.Equal(t, 429, failover.StatusCode)
+				require.Len(t, repo.modelRateLimitCalls, 1)
+				require.Equal(t, openAIImageGenerationRateLimitKey, repo.modelRateLimitCalls[0].scope)
+				require.WithinDuration(t, before.Add(30*time.Minute), repo.modelRateLimitCalls[0].resetAt, time.Second)
+				require.Zero(t, repo.globalWrites)
+				require.Zero(t, repo.extraWrites, "image headers must not overwrite text quota samples")
+				_, blocked := svc.openaiAccountRuntimeBlockUntil.Load(account.ID)
+				require.False(t, blocked)
+			})
+		}
+	}
+}
+
+type nativeImages429Repo struct {
+	modelNotFoundAccountRepoStub
+	globalWrites, extraWrites int
+}
+
+func (r *nativeImages429Repo) SetRateLimited(context.Context, int64, time.Time) error {
+	r.globalWrites++
+	return nil
+}
+func (r *nativeImages429Repo) UpdateExtra(context.Context, int64, map[string]any) error {
+	r.extraWrites++
+	return nil
+}
+
+func TestGenericImage429RequiresNativeUpstreamContext(t *testing.T) {
+	body := []byte(`{"error":{"message":"The usage limit has been reached"}}`)
+	native := context.WithValue(context.Background(), openAIImagesNativeRequestContextKey{}, true)
+	require.True(t, isOpenAIImageRateLimitError(native, 429, body))
+	require.False(t, isOpenAIImageRateLimitError(native, 403, body))
+	// A Responses image tool may exhaust the main model's real quota.
+	require.False(t, isOpenAIImageRateLimitError(withOpenAIImagesSelfBuiltRequest(WithOpenAIImagesEndpoint(context.Background())), 429, body))
+	require.False(t, isOpenAIImageRateLimitError(context.Background(), 429, body))
 }

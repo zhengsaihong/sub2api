@@ -1872,7 +1872,8 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 	var responsesBody []byte
 	var targetURL string
 	if direct {
-		responsesBody, targetURL, err = buildOpenAIImagesOAuthPayloadForContext(ctx, parsed, upstreamModel)
+		upstreamCtx = context.WithValue(upstreamCtx, openAIImagesNativeRequestContextKey{}, true)
+		responsesBody, targetURL, err = buildOpenAIImagesOAuthPayloadForContext(upstreamCtx, parsed, upstreamModel)
 	} else {
 		responsesBody, err = buildOpenAIImagesResponsesRequest(parsed, upstreamModel)
 		targetURL = chatgptCodexURL

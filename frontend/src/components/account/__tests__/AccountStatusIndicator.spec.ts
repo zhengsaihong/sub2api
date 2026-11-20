@@ -252,3 +252,15 @@ describe('AccountStatusIndicator', () => {
     expect(wrapper.text()).toContain('admin.accounts.status.creditsExhausted')
   })
 })
+
+ it('labels an image cooldown without showing account-wide rate limiting', () => {
+   const wrapper = mount(AccountStatusIndicator, {
+     props: { account: makeAccount({ platform: 'openai', extra: { model_rate_limits: {
+       'openai:image_generation': { rate_limited_at: '2026-11-20T00:00:00Z', rate_limit_reset_at: '2099-11-20T00:00:00Z' }
+     } } }) }, global: { stubs: { Icon: true } }
+   })
+   expect(wrapper.text()).toContain('admin.accounts.status.imageRateLimited')
+   expect(wrapper.text()).toContain('admin.accounts.status.imageRateLimitedUntil')
+   expect(wrapper.text()).not.toContain('openai:image_generation')
+   expect(wrapper.text()).not.toContain('429')
+ })

@@ -20,3 +20,9 @@ Validation:
 - Isolated deployment using a production database snapshot on a Docker internal network. Large unrelated usage/log data is omitted from the test copy. Real notification destinations are not tested by sending messages.
 
 For future upstream updates, rebase the customization, regenerate Wire, rerun these checks, and verify sample field semantics. Build with the repository Dockerfile and keep the official version number plus a distinct build commit and image tag. A rollback to the official image stops this custom alert worker but leaves configuration/history in the database.
+
+## Native image quota isolation (2026-11-20)
+
+Native OpenAI image endpoints can return a generic 429 (`The usage limit has been reached`) and Codex quota headers even when text quota remains available. Mark the actual native upstream request and handle its 429 as `openai:image_generation`, preserving the upstream reset time. This avoids persisting image headers as text quota samples or writing account-wide runtime/database blocks. Responses calls using the image tool retain their existing error classification. The account status UI labels the scope as Images rate limited / 图片限流 and states that text scheduling is unaffected.
+
+Regression coverage exercises OAuth and API-key native generation/edit routes, generic errors with exhausted quota headers, preserved cooldown times, no text quota writes or global blocks, and existing image selection/text selection behavior. The live state repair is restricted to accounts 661/723 with timestamp-correlated native image 429 evidence and fresh non-exhausted text quota; it preserves image cooldowns and emits scheduler outbox updates.

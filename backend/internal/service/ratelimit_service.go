@@ -2461,7 +2461,7 @@ func (s *RateLimitService) HandleOpenAIImageRateLimit(ctx context.Context, accou
 		slog.Info("openai_image_rate_limit_skipped_by_error_code_policy", "account_id", account.ID, "status_code", statusCode)
 		return false
 	}
-	if !isOpenAIImageRateLimitError(statusCode, responseBody) {
+	if !isOpenAIImageRateLimitError(ctx, statusCode, responseBody) {
 		return false
 	}
 
@@ -2549,9 +2549,14 @@ func isOpenAIImageCapabilityLossError(statusCode int, body []byte) bool {
 		strings.Contains(lower, "not found in 'tools' parameter")
 }
 
-func isOpenAIImageRateLimitError(statusCode int, body []byte) bool {
-	if statusCode != http.StatusTooManyRequests || len(body) == 0 {
+func isOpenAIImageRateLimitError(ctx context.Context, statusCode int, body []byte) bool {
+	if statusCode != http.StatusTooManyRequests {
 		return false
+	}
+	// Native image endpoints have their own quota. Generic errors and quota
+	// headers from these endpoints must not block or overwrite text quota.
+	if ctx != nil && ctx.Value(openAIImagesNativeRequestContextKey{}) == true {
+		return true
 	}
 	lower := strings.ToLower(string(body))
 	for _, marker := range []string{

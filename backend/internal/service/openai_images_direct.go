@@ -13,6 +13,9 @@ import (
 	"github.com/tidwall/sjson"
 )
 
+// Marks the actual native image upstream, not a Responses request using a tool.
+type openAIImagesNativeRequestContextKey struct{}
+
 type openAIImagesForceResponsesContextKey struct{}
 type openAIImagesForceUnifiedGenerationsContextKey struct{}
 
