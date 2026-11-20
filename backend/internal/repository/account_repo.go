@@ -2498,6 +2498,16 @@ func (r *accountRepository) SetRateLimitedIfUnchanged(
 }
 
 func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, scope string, resetAt time.Time, reason ...string) error {
+	detail := ""
+	if len(reason) > 0 {
+		detail = reason[0]
+	}
+	return r.SetModelRateLimitWithModel(ctx, id, scope, resetAt, detail, "")
+}
+
+// SetModelRateLimitWithModel keeps the triggering model separate from a shared
+// scheduling scope so the administrator can identify the failed model.
+func (r *accountRepository) SetModelRateLimitWithModel(ctx context.Context, id int64, scope string, resetAt time.Time, reason, model string) error {
 	if scope == "" {
 		return nil
 	}
@@ -2506,10 +2516,11 @@ func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, sco
 		"rate_limited_at":     now.Format(time.RFC3339),
 		"rate_limit_reset_at": resetAt.UTC().Format(time.RFC3339),
 	}
-	if len(reason) > 0 {
-		if value := strings.TrimSpace(reason[0]); value != "" {
-			payload["reason"] = value
-		}
+	if reason = strings.TrimSpace(reason); reason != "" {
+		payload["reason"] = reason
+	}
+	if model = strings.TrimSpace(model); model != "" {
+		payload["model"] = model
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {

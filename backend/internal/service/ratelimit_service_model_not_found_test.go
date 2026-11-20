@@ -653,3 +653,7 @@ func TestRateLimitService_HandleUpstreamModelNotFound_PoolModeCustomCodesUseMode
 	require.Len(t, repo.modelRateLimitCalls, 1)
 	require.Equal(t, upstreamModelNotFoundReason, repo.modelRateLimitCalls[0].reason)
 }
+
+func (r *modelNotFoundAccountRepoStub) SetModelRateLimitWithModel(ctx context.Context, id int64, scope string, reset time.Time, reason, model string) error {
+	return r.SetModelRateLimit(ctx, id, scope, reset, reason)
+}

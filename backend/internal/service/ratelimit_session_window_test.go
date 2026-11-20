@@ -445,3 +445,7 @@ func TestUpdateSessionWindow_NoStatusHeader(t *testing.T) {
 		t.Errorf("expected no calls when status header absent, got %d", len(repo.sessionWindowCalls))
 	}
 }
+
+func (r *sessionWindowMockRepo) SetModelRateLimitWithModel(ctx context.Context, id int64, scope string, reset time.Time, reason, model string) error {
+	return r.SetModelRateLimit(ctx, id, scope, reset, reason)
+}

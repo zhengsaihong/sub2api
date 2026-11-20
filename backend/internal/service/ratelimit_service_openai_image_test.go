@@ -388,6 +388,7 @@ func TestForwardImagesGeneric429KeepsTextAccountAvailable(t *testing.T) {
 				require.Len(t, repo.modelRateLimitCalls, 1)
 				require.Equal(t, openAIImageGenerationRateLimitKey, repo.modelRateLimitCalls[0].scope)
 				require.WithinDuration(t, before.Add(30*time.Minute), repo.modelRateLimitCalls[0].resetAt, time.Second)
+				require.Equal(t, "gpt-image-2", repo.triggeringModel)
 				require.Zero(t, repo.globalWrites)
 				require.Zero(t, repo.extraWrites, "image headers must not overwrite text quota samples")
 				_, blocked := svc.openaiAccountRuntimeBlockUntil.Load(account.ID)
@@ -400,6 +401,7 @@ func TestForwardImagesGeneric429KeepsTextAccountAvailable(t *testing.T) {
 type nativeImages429Repo struct {
 	modelNotFoundAccountRepoStub
 	globalWrites, extraWrites int
+	triggeringModel           string
 }
 
 func (r *nativeImages429Repo) SetRateLimited(context.Context, int64, time.Time) error {
@@ -413,10 +415,15 @@ func (r *nativeImages429Repo) UpdateExtra(context.Context, int64, map[string]any
 
 func TestGenericImage429RequiresNativeUpstreamContext(t *testing.T) {
 	body := []byte(`{"error":{"message":"The usage limit has been reached"}}`)
-	native := context.WithValue(context.Background(), openAIImagesNativeRequestContextKey{}, true)
+	native := context.WithValue(context.Background(), openAIImagesNativeRequestContextKey{}, "gpt-image-2")
 	require.True(t, isOpenAIImageRateLimitError(native, 429, body))
 	require.False(t, isOpenAIImageRateLimitError(native, 403, body))
 	// A Responses image tool may exhaust the main model's real quota.
 	require.False(t, isOpenAIImageRateLimitError(withOpenAIImagesSelfBuiltRequest(WithOpenAIImagesEndpoint(context.Background())), 429, body))
 	require.False(t, isOpenAIImageRateLimitError(context.Background(), 429, body))
+}
+
+func (r *nativeImages429Repo) SetModelRateLimitWithModel(ctx context.Context, id int64, scope string, reset time.Time, reason, model string) error {
+	r.triggeringModel = model
+	return r.SetModelRateLimit(ctx, id, scope, reset, reason)
 }

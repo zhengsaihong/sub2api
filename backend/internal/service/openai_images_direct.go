@@ -16,6 +16,14 @@ import (
 // Marks the actual native image upstream, not a Responses request using a tool.
 type openAIImagesNativeRequestContextKey struct{}
 
+func nativeImageModelFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	model, _ := ctx.Value(openAIImagesNativeRequestContextKey{}).(string)
+	return model
+}
+
 type openAIImagesForceResponsesContextKey struct{}
 type openAIImagesForceUnifiedGenerationsContextKey struct{}
 

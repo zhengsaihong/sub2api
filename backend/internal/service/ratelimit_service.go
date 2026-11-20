@@ -2466,7 +2466,7 @@ func (s *RateLimitService) HandleOpenAIImageRateLimit(ctx context.Context, accou
 	}
 
 	resetAt := openAIImageRateLimitResetAt(headers, responseBody)
-	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, openAIImageGenerationRateLimitKey, resetAt, openAIImageRateLimitReason); err != nil {
+	if err := s.accountRepo.SetModelRateLimitWithModel(ctx, account.ID, openAIImageGenerationRateLimitKey, resetAt, openAIImageRateLimitReason, nativeImageModelFromContext(ctx)); err != nil {
 		slog.Warn("openai_image_rate_limit_set_model_rate_limit_failed", "account_id", account.ID, "scope", openAIImageGenerationRateLimitKey, "error", err)
 		return true
 	}
@@ -2555,7 +2555,7 @@ func isOpenAIImageRateLimitError(ctx context.Context, statusCode int, body []byt
 	}
 	// Native image endpoints have their own quota. Generic errors and quota
 	// headers from these endpoints must not block or overwrite text quota.
-	if ctx != nil && ctx.Value(openAIImagesNativeRequestContextKey{}) == true {
+	if nativeImageModelFromContext(ctx) != "" {
 		return true
 	}
 	lower := strings.ToLower(string(body))

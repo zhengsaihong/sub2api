@@ -1872,7 +1872,7 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 	var responsesBody []byte
 	var targetURL string
 	if direct {
-		upstreamCtx = context.WithValue(upstreamCtx, openAIImagesNativeRequestContextKey{}, true)
+		upstreamCtx = context.WithValue(upstreamCtx, openAIImagesNativeRequestContextKey{}, upstreamModel)
 		responsesBody, targetURL, err = buildOpenAIImagesOAuthPayloadForContext(upstreamCtx, parsed, upstreamModel)
 	} else {
 		responsesBody, err = buildOpenAIImagesResponsesRequest(parsed, upstreamModel)

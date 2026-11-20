@@ -8,7 +8,10 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string) => key
+      t: (key: string, params?: Record<string, string>) => {
+        if (key === 'admin.accounts.status.modelRateLimited') return `${params?.model} 限流`
+        return key
+      }
     })
   }
 })
@@ -253,14 +256,15 @@ describe('AccountStatusIndicator', () => {
   })
 })
 
- it('labels an image cooldown without showing account-wide rate limiting', () => {
+ it.each(['gpt-image-2', 'gpt-image-1'])('labels the actual limited model %s without account-wide rate limiting', (model) => {
    const wrapper = mount(AccountStatusIndicator, {
      props: { account: makeAccount({ platform: 'openai', extra: { model_rate_limits: {
-       'openai:image_generation': { rate_limited_at: '2026-11-20T00:00:00Z', rate_limit_reset_at: '2099-11-20T00:00:00Z' }
+       'openai:image_generation': { model, rate_limited_at: '2026-11-20T00:00:00Z', rate_limit_reset_at: '2099-11-20T00:00:00Z' }
      } } }) }, global: { stubs: { Icon: true } }
    })
-   expect(wrapper.text()).toContain('admin.accounts.status.imageRateLimited')
-   expect(wrapper.text()).toContain('admin.accounts.status.imageRateLimitedUntil')
+   expect(wrapper.text()).toContain(`${model} 限流`)
+   expect(wrapper.text()).not.toContain('图片限流')
+   expect(wrapper.text()).toContain('admin.accounts.status.modelRateLimitedUntil')
    expect(wrapper.text()).not.toContain('openai:image_generation')
    expect(wrapper.text()).not.toContain('429')
  })
