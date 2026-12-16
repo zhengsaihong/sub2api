@@ -41,8 +41,6 @@ type openAITwoFABatchInternal struct {
 	Status    string
 	CreatedAt time.Time
 	Tasks     []*openAITwoFATaskInternal
-	Entries   []OpenAITwoFAEntry
-	Importer  OpenAITwoFAImporter
 }
 
 type openAITwoFATaskInternal struct {
@@ -109,8 +107,6 @@ func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, importer Op
 		Status:    "running",
 		CreatedAt: time.Now().UTC(),
 		Tasks:     make([]*openAITwoFATaskInternal, len(entries)),
-		Entries:   append([]OpenAITwoFAEntry(nil), entries...),
-		Importer:  importer,
 	}
 	for i := range entries {
 		batch.Tasks[i] = &openAITwoFATaskInternal{
@@ -131,7 +127,7 @@ func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, importer Op
 	s.batches[id] = state
 	s.mu.Unlock()
 
-	go s.runBatch(ctx, state)
+	go s.runBatch(ctx, state, append([]OpenAITwoFAEntry(nil), entries...), importer)
 	return state.snapshot(), nil
 }
 
@@ -187,7 +183,7 @@ func generateTwoFABatchID() (string, error) {
 	return "2fa_" + hex.EncodeToString(buf), nil
 }
 
-func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITwoFABatchState) {
+func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITwoFABatchState, entries []OpenAITwoFAEntry, importer OpenAITwoFAImporter) {
 	defer func() {
 		state.mu.Lock()
 		state.batch.Status = "finished"
@@ -197,7 +193,7 @@ func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITw
 	batch := state.batch
 	sem := make(chan struct{}, twoFAMaxConcurrent)
 	var wg sync.WaitGroup
-	for i, entry := range batch.Entries {
+	for i := range entries {
 		select {
 		case <-ctx.Done():
 			for _, t := range batch.Tasks {
@@ -216,7 +212,8 @@ func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITw
 		}
 		wg.Add(1)
 		task := batch.Tasks[i]
-		e := entry
+		entry := entries[i]
+		entries[i] = OpenAITwoFAEntry{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
@@ -228,13 +225,13 @@ func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITw
 					state.mu.Unlock()
 				}
 			}()
-			s.processEntry(ctx, state, task, e)
+			s.processEntry(ctx, state, task, entry, importer)
 		}()
 	}
 	wg.Wait()
 }
 
-func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *openAITwoFABatchState, task *openAITwoFATaskInternal, entry OpenAITwoFAEntry) {
+func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *openAITwoFABatchState, task *openAITwoFATaskInternal, entry OpenAITwoFAEntry, importer OpenAITwoFAImporter) {
 	setStatus := func(st OpenAITwoFATaskStatus, msg string) {
 		state.mu.Lock()
 		task.Status = st
@@ -250,7 +247,7 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 	}
 
 	setStatus(TwoFAStatusImporting, "")
-	accountID, action, err := state.batch.Importer(ctx, task.Index, entry.Email, credential)
+	accountID, action, err := importer(ctx, task.Index, entry.Email, credential)
 	if err != nil {
 		setStatus(TwoFAStatusFailed, sanitizeTwoFALoginError(err))
 		return

@@ -152,11 +152,9 @@ func TestPasskeyLoginAuditUsesCanonicalLoginActionAndOmitsCredentialBody(t *test
 	require.Contains(t, auditBodyOmittedRoutes, route)
 }
 
-// Ollama 会话保存的请求体整体就是浏览器 Cookie 明文，键级脱敏清单曾漏掉裸键
-// "session"，必须走整体不入库路径，防止会话凭证长期留存在 audit_logs。
-func TestOllamaCloudUsageSessionRouteOmitsAuditBody(t *testing.T) {
+// 敏感凭据可嵌在普通 JSON 字段的值里。审计应保存事件并省略整个请求体。
+func TestCredentialImportRoutesOmitAuditBodies(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	require.Contains(t, auditBodyOmittedRoutes, "PUT /api/v1/admin/accounts/:id/ollama-cloud-usage/session")
 
 	repository := &auditCaptureRepository{}
 	auditService := service.NewAuditLogService(repository, nil)
@@ -169,24 +167,32 @@ func TestOllamaCloudUsageSessionRouteOmitsAuditBody(t *testing.T) {
 		c.Next()
 	})
 	router.Use(gin.HandlerFunc(NewAuditLogMiddleware(auditService)))
-	router.PUT("/api/v1/admin/accounts/:id/ollama-cloud-usage/session", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"ok": true})
-	})
-
-	request := httptest.NewRequest(http.MethodPut, "/api/v1/admin/accounts/7/ollama-cloud-usage/session",
-		bytes.NewBufferString(`{"session":"wos-session=audit-canary-cookie; __Secure-authjs.session-token.0=audit-canary-shard"}`))
-	request.Header.Set("Content-Type", "application/json")
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, request)
-	require.Equal(t, http.StatusOK, recorder.Code)
+	for _, tc := range []struct {
+		method, route, path, body string
+	}{
+		{http.MethodPut, "/api/v1/admin/accounts/:id/ollama-cloud-usage/session", "/api/v1/admin/accounts/7/ollama-cloud-usage/session",
+			`{"session":"wos-session=audit-canary-cookie; __Secure-authjs.session-token.0=audit-canary-shard"}`},
+		{http.MethodPost, "/api/v1/admin/openai/two-fa/import", "/api/v1/admin/openai/two-fa/import",
+			`{"content":"test@example.invalid----audit-canary-password----audit-canary-secret"}`},
+	} {
+		router.Handle(tc.method, tc.route, func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{"ok": true})
+		})
+		request := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(tc.body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		require.Equal(t, http.StatusOK, recorder.Code)
+	}
 	auditService.Stop()
 
 	repository.mu.Lock()
 	logs := append([]*service.AuditLog(nil), repository.logs...)
 	repository.mu.Unlock()
-	require.Len(t, logs, 1)
-	require.Equal(t, "<credential-bearing body omitted>", logs[0].RequestBody)
-	require.NotContains(t, logs[0].RequestBody, "audit-canary")
+	require.Len(t, logs, 2)
+	for _, log := range logs {
+		require.Equal(t, "<credential-bearing body omitted>", log.RequestBody)
+	}
 }
 
 // MCP OAuth 是机器凭证：只读工具同样可以批量读取邮箱等数据，必须全部入审计并带上 grant。

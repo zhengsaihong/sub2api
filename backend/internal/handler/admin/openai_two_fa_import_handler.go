@@ -26,21 +26,20 @@ func NewOpenAITwoFAImportHandler(
 // OpenAITwoFAImportStartRequest mirrors CodexSessionImportRequest for account
 // configuration, but takes raw email----password----totp lines in Content.
 type OpenAITwoFAImportStartRequest struct {
-	Content          string         `json:"content"`
-	Name             string         `json:"name"`
-	Notes            *string        `json:"notes"`
-	GroupIDs         []int64        `json:"group_ids"`
-	ProxyID          *int64         `json:"proxy_id"`
-	Concurrency      *int           `json:"concurrency"`
-	Priority         *int           `json:"priority"`
-	RateMultiplier   *float64       `json:"rate_multiplier"`
-	LoadFactor       *int           `json:"load_factor"`
-	ExpiresAt        *int64         `json:"expires_at"`
-	AutoPauseOnExpired *bool        `json:"auto_pause_on_expired"`
-	CredentialExtras map[string]any `json:"credential_extras"`
-	Extra            map[string]any `json:"extra"`
-	UpdateExisting   *bool          `json:"update_existing"`
-	SkipDefaultGroupBind *bool      `json:"skip_default_group_bind"`
+	Content              string         `json:"content"`
+	Name                 string         `json:"name"`
+	Notes                *string        `json:"notes"`
+	GroupIDs             []int64        `json:"group_ids"`
+	ProxyID              *int64         `json:"proxy_id"`
+	Concurrency          *int           `json:"concurrency"`
+	Priority             *int           `json:"priority"`
+	RateMultiplier       *float64       `json:"rate_multiplier"`
+	LoadFactor           *int           `json:"load_factor"`
+	ExpiresAt            *int64         `json:"expires_at"`
+	AutoPauseOnExpired   *bool          `json:"auto_pause_on_expired"`
+	CredentialExtras     map[string]any `json:"credential_extras"`
+	Extra                map[string]any `json:"extra"`
+	SkipDefaultGroupBind *bool          `json:"skip_default_group_bind"`
 }
 
 type OpenAITwoFAImportStartResponse struct {
@@ -70,27 +69,22 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 		return
 	}
 
+	updateExisting := false
 	importReq := CodexSessionImportRequest{
-		Name:               req.Name,
-		Notes:              req.Notes,
-		GroupIDs:           req.GroupIDs,
-		ProxyID:            req.ProxyID,
-		Concurrency:        req.Concurrency,
-		Priority:           req.Priority,
-		RateMultiplier:     req.RateMultiplier,
-		LoadFactor:         req.LoadFactor,
-		ExpiresAt:          req.ExpiresAt,
-		AutoPauseOnExpired: req.AutoPauseOnExpired,
-		CredentialExtras:   req.CredentialExtras,
-		Extra:              req.Extra,
-		UpdateExisting:      req.UpdateExisting,
+		Name:                 req.Name,
+		Notes:                req.Notes,
+		GroupIDs:             req.GroupIDs,
+		ProxyID:              req.ProxyID,
+		Concurrency:          req.Concurrency,
+		Priority:             req.Priority,
+		RateMultiplier:       req.RateMultiplier,
+		LoadFactor:           req.LoadFactor,
+		ExpiresAt:            req.ExpiresAt,
+		AutoPauseOnExpired:   req.AutoPauseOnExpired,
+		CredentialExtras:     req.CredentialExtras,
+		Extra:                req.Extra,
+		UpdateExisting:       &updateExisting,
 		SkipDefaultGroupBind: req.SkipDefaultGroupBind,
-	}
-	// Requirement: duplicates are skipped, never overwritten, unless the
-	// caller explicitly opts into updating existing accounts.
-	if importReq.UpdateExisting == nil {
-		noUpdate := false
-		importReq.UpdateExisting = &noUpdate
 	}
 
 	importer := buildOpenAITwoFAImporter(h.account, importReq)

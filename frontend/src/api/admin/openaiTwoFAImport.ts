@@ -44,7 +44,6 @@ export interface OpenAITwoFAImportStartRequest {
   auto_pause_on_expired?: boolean
   credential_extras?: Record<string, unknown>
   extra?: Record<string, unknown>
-  update_existing?: boolean
   skip_default_group_bind?: boolean
 }
 

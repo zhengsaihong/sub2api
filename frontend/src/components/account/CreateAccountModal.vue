@@ -4557,7 +4557,6 @@ const twoFAImportPayload = computed(() => {
     auto_pause_on_expired: autoPauseOnExpired.value,
     credential_extras: credentialExtras,
     extra: withUpstreamRequestIdHeader(extra),
-    update_existing: false,
   }
 })
 
