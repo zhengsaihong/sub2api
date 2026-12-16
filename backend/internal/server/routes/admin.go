@@ -472,6 +472,10 @@ func registerOpenAIOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		openai.POST("/accounts/:id/reset-quota", h.Admin.OpenAIOAuth.ResetQuota)
 		openai.POST("/accounts/:id/referrals/refresh", h.Admin.OpenAIOAuth.RefreshReferrals)
 		openai.POST("/accounts/:id/referrals/invite", h.Admin.OpenAIOAuth.SendReferralInvite)
+
+		openai.GET("/two-fa/import/config", h.Admin.OpenAITwoFAImport.Config)
+		openai.POST("/two-fa/import", h.Admin.OpenAITwoFAImport.Start)
+		openai.GET("/two-fa/import/:id", h.Admin.OpenAITwoFAImport.Status)
 	}
 }
 

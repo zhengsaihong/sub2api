@@ -451,7 +451,30 @@ export default {
         grokOauth: 'Grok OAuth',
         antigravityApikey: '通过 Base URL + API Key 连接',
         upstream: '对接上游',
-        upstreamDesc: '通过 Base URL + API Key 连接上游'
+        upstreamDesc: '通过 Base URL + API Key 连接上游',
+        twoFaLogin: '2FA 登录导入',
+        twoFaLoginDesc: '邮箱 + 密码 + TOTP 批量登录'
+      },
+      twoFaImport: {
+        title: '账号凭据（email----password----TOTP 密钥，每行一条）',
+        placeholder: 'user@example.com----password----JBSWY3DPEHPK3PXP',
+        hint: '每行通过自动登录创建一个 OpenAI OAuth 账号；已存在相同身份的账号会被跳过。',
+        start: '开始批量导入',
+        retry: '重试批量导入',
+        stop: '停止刷新',
+        reset: '重置',
+        invalidBatch: '输入无效：每行格式必须为 email----password----TOTP 密钥',
+        startFailed: '批量导入启动失败',
+        endpointNotConfigured: '服务器未配置 2FA 登录端点，请设置 OPENAI_TWO_FA_LOGIN_ENDPOINT 后重启。',
+        summary: '成功 {done} 个，跳过 {skipped} 个，失败 {failed} 个',
+        states: {
+          waiting: '等待中',
+          logging_in: '登录中',
+          importing: '导入中',
+          done: '已完成',
+          skipped: '已跳过（账号已存在）',
+          failed: '失败'
+        }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',
       antigravityProjectIdPlaceholder: 'your-gcp-project-id',

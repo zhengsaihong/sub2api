@@ -222,7 +222,30 @@ export default {
         grokOauth: 'Grok OAuth',
         antigravityApikey: 'Connect via Base URL + API Key',
         upstream: 'Upstream',
-        upstreamDesc: 'Connect via Base URL + API Key'
+        upstreamDesc: 'Connect via Base URL + API Key',
+        twoFaLogin: '2FA Login Import',
+        twoFaLoginDesc: 'Batch login with email + password + TOTP'
+      },
+      twoFaImport: {
+        title: 'Account credentials (email----password----TOTP secret, one per line)',
+        placeholder: 'user@example.com----password----JBSWY3DPEHPK3PXP',
+        hint: 'Each line creates one OpenAI OAuth account via an automatic login. Existing accounts with the same identity are skipped.',
+        start: 'Start Batch Import',
+        retry: 'Retry Batch Import',
+        stop: 'Stop Watching',
+        reset: 'Reset',
+        invalidBatch: 'Invalid input: each line must be email----password----TOTP secret',
+        startFailed: 'Failed to start batch import',
+        endpointNotConfigured: 'The 2FA login endpoint is not configured on the server. Set OPENAI_TWO_FA_LOGIN_ENDPOINT and restart.',
+        summary: '{done} imported, {skipped} skipped, {failed} failed',
+        states: {
+          waiting: 'Waiting',
+          logging_in: 'Logging in',
+          importing: 'Importing',
+          done: 'Done',
+          skipped: 'Skipped (already exists)',
+          failed: 'Failed'
+        }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',
       antigravityProjectIdPlaceholder: 'your-gcp-project-id',

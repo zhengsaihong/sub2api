@@ -1,0 +1,275 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestParseOpenAITwoFALinesValid(t *testing.T) {
+	content := "user1@example.com----pass1----JBSWY3DPEHPK3PXP\nuser2@example.com,pwd2,ABCDEF234567\n\n"
+	entries, err := ParseOpenAITwoFALines(content)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(entries))
+	}
+	if entries[0].Email != "user1@example.com" || entries[0].Password != "pass1" || entries[0].MFASecret != "JBSWY3DPEHPK3PXP" {
+		t.Fatalf("entry 0 mismatch: %+v", entries[0])
+	}
+	if entries[1].Email != "user2@example.com" || entries[1].MFASecret != "ABCDEF234567" {
+		t.Fatalf("entry 1 mismatch: %+v", entries[1])
+	}
+}
+
+func TestParseOpenAITwoFALinesRejectsMalformedAndDuplicates(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{"missing_totp", "user@example.com----pass"},
+		{"missing_password", "user@example.com----------secret"},
+		{"bad_email", "not-an-email----pass----secret"},
+		{"duplicate", "user@example.com----a----s1\nuser@example.com----b----s2"},
+		{"empty", "   \n\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := ParseOpenAITwoFALines(tc.content); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
+}
+
+func TestParseOpenAITwoFALinesEnforcesBatchLimit(t *testing.T) {
+	var lines []string
+	for i := 0; i < twoFAMaxEntries+1; i++ {
+		lines = append(lines, fmt.Sprintf("user%d@example.com----pw----JBSWY3DPEHPK3PXP", i))
+	}
+	if _, err := ParseOpenAITwoFALines(strings.Join(lines, "\n")); err == nil {
+		t.Fatal("expected batch-size error")
+	}
+}
+
+func TestValidateOpenAITwoFAEntry(t *testing.T) {
+	base := OpenAITwoFAEntry{Email: "a@b.co", Password: "pw", MFASecret: "sec"}
+	if err := ValidateOpenAITwoFAEntry(base); err != nil {
+		t.Fatalf("valid entry rejected: %v", err)
+	}
+	noPassword := base
+	noPassword.Password = " "
+	if err := ValidateOpenAITwoFAEntry(noPassword); err == nil {
+		t.Fatal("expected password error")
+	}
+	noSecret := base
+	noSecret.MFASecret = ""
+	if err := ValidateOpenAITwoFAEntry(noSecret); err == nil {
+		t.Fatal("expected secret error")
+	}
+	badEmail := base
+	badEmail.Email = "ab"
+	if err := ValidateOpenAITwoFAEntry(badEmail); err == nil {
+		t.Fatal("expected email error")
+	}
+}
+
+func TestSanitizeTwoFACredentialDropsSecrets(t *testing.T) {
+	raw := map[string]any{
+		"access_token":  "at",
+		"refresh_token": "rt",
+		"id_token":       "idt",
+		"password":       "leak",
+		"mfa_secret":     "leak",
+		"model_mapping":  map[string]any{"gpt-4": "gpt-4o"},
+	}
+	got := sanitizeTwoFACredential(raw)
+	if got["access_token"] != "at" || got["refresh_token"] != "rt" || got["id_token"] != "idt" {
+		t.Fatalf("tokens lost: %+v", got)
+	}
+	for _, banned := range []string{"password", "mfa_secret", "model_mapping"} {
+		if _, ok := got[banned]; ok {
+			t.Fatalf("secret field %s survived sanitization", banned)
+		}
+	}
+	if sanitizeTwoFACredential(map[string]any{"refresh_token": "rt"}) != nil {
+		t.Fatal("credential without access_token must be rejected")
+	}
+}
+
+func TestParseTwoFALoginEventVariants(t *testing.T) {
+	result := parseEventLine(t, map[string]any{
+		"type": "result",
+		"payload": map[string]any{
+			"credential": map[string]any{"access_token": "at", "refresh_token": "rt"},
+		},
+	})
+	if result == nil || result["access_token"] != "at" {
+		t.Fatalf("result payload not parsed: %+v", result)
+	}
+
+	direct := parseEventLine(t, map[string]any{
+		"credential": map[string]any{"access_token": "at2", "id_token": "idt"},
+	})
+	if direct == nil || direct["access_token"] != "at2" {
+		t.Fatalf("direct credential not parsed: %+v", direct)
+	}
+
+	progress := parseEventLine(t, map[string]any{"type": "progress", "payload": map[string]any{"stage": "password"}})
+	if progress != nil {
+		t.Fatal("progress event must not yield a credential")
+	}
+
+	errLine := parseEventLine(t, map[string]any{
+		"type":    "result",
+		"payload": map[string]any{"error": map[string]any{"code": "invalid_password"}},
+	})
+	if errLine != nil {
+		t.Fatal("error result must not yield a credential")
+	}
+}
+
+func parseEventLine(t *testing.T, event map[string]any) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(event)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	cred, _ := parseTwoFALoginEvent(raw)
+	return cred
+}
+
+func newTwoFATestService(t *testing.T, handler http.Handler) *OpenAITwoFAImportService {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	svc := NewOpenAITwoFAImportService()
+	svc.endpoint = srv.URL
+	svc.client = srv.Client()
+	return svc
+}
+
+func waitTwoFABatchFinished(t *testing.T, svc *OpenAITwoFAImportService, id string) *OpenAITwoFABatchSnapshot {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		snap, ok := svc.Get(id)
+		if ok && snap.Status == "finished" {
+			return snap
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("batch did not finish in time")
+	return nil
+}
+
+func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		fmt.Fprintln(w, `{"type":"progress","payload":{"stage":"password"}}`)
+		fmt.Fprintln(w, `{"type":"result","payload":{"credential":{"access_token":"at","refresh_token":"rt","id_token":"idt","password":"x"}}}`)
+	}))
+
+	entries := []OpenAITwoFAEntry{
+		{Email: "a@b.co", Password: "pw", MFASecret: "sec"},
+		{Email: "c@d.co", Password: "pw", MFASecret: "sec"},
+	}
+	seen := map[string]bool{}
+	batch, err := svc.Start(entries, func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+		seen[email] = true
+		if _, leaked := credential["password"]; leaked {
+			t.Fatalf("password leaked into import credential for %s", email)
+		}
+		if credential["access_token"] != "at" {
+			t.Fatalf("credential missing access token for %s", email)
+		}
+		if email == "c@d.co" {
+			return 0, "skipped", nil
+		}
+		return 42, "created", nil
+	})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	snap := waitTwoFABatchFinished(t, svc, batch.ID)
+	if len(snap.Tasks) != 2 {
+		t.Fatalf("expected 2 tasks, got %d", len(snap.Tasks))
+	}
+	if snap.Tasks[0].Status != TwoFAStatusDone || snap.Tasks[0].AccountID != 42 {
+		t.Fatalf("task 0 unexpected: %+v", snap.Tasks[0])
+	}
+	if snap.Tasks[1].Status != TwoFAStatusSkipped {
+		t.Fatalf("task 1 unexpected: %+v", snap.Tasks[1])
+	}
+	if !seen["a@b.co"] || !seen["c@d.co"] {
+		t.Fatal("importer not invoked for every entry")
+	}
+	if _, ok := svc.Get(batch.ID); !ok {
+		t.Fatal("batch should still be cached before TTL expiry")
+	}
+}
+
+func TestOpenAITwoFAImportBatchFailurePaths(t *testing.T) {
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["email"] == "fail@b.co" {
+			fmt.Fprintln(w, `{"type":"result","payload":{"error":{"code":"invalid_credentials"}}}`)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+
+	entries := []OpenAITwoFAEntry{
+		{Email: "fail@b.co", Password: "pw", MFASecret: "sec"},
+		{Email: "boom@b.co", Password: "pw", MFASecret: "sec"},
+	}
+	batch, err := svc.Start(entries, func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+		return 0, "failed", fmt.Errorf("must not import on login failure")
+	})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	snap := waitTwoFABatchFinished(t, svc, batch.ID)
+	for _, task := range snap.Tasks {
+		if task.Status != TwoFAStatusFailed {
+			t.Fatalf("task %s expected failed, got %+v", task.Email, task)
+		}
+		if strings.Contains(task.Message, "pw") {
+			t.Fatalf("password leaked into failure message: %q", task.Message)
+		}
+	}
+}
+
+func TestOpenAITwoFAImportServiceRequiresEndpointAndImporter(t *testing.T) {
+	svc := NewOpenAITwoFAImportService()
+	if svc.EndpointConfigured() {
+		t.Fatal("endpoint must be unset in a clean environment")
+	}
+	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
+	if _, err := svc.Start(entries, func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+		t.Fatal("expected missing-endpoint error")
+	}
+	svc.endpoint = "https://login.example.test"
+	if _, err := svc.Start(nil, func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+		t.Fatal("expected empty-batch error")
+	}
+	if _, err := svc.Start(entries, nil); err == nil {
+		t.Fatal("expected missing-importer error")
+	}
+}
+
+func TestOpenAITwoFAImportServiceRejectsInvalidEndpointScheme(t *testing.T) {
+	svc := NewOpenAITwoFAImportService()
+	svc.endpoint = "ftp://login.example.test"
+	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
+	if _, err := svc.Start(entries, func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+		t.Fatal("expected endpoint scheme validation to block start")
+	}
+}
