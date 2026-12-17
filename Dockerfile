@@ -113,6 +113,8 @@ ARG TOSUB2_COMMIT=8548397e89bf80e508eda64a87e0d556d43abc84
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 curl \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=reauth-node /usr/local/bin/node /usr/local/bin/node
+COPY --from=reauth-node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 WORKDIR /build/tosub2
 RUN curl -fsSL --retry 3 "https://codeload.github.com/poxiao33/toSub2/tar.gz/$TOSUB2_COMMIT" \
     | tar -xz --strip-components=1 -C /build/tosub2
