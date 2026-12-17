@@ -110,6 +110,17 @@ class LoginHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # silence access log (no bodies/headers)
         pass
 
+    def do_GET(self) -> None:
+        if self.path != "/health":
+            self._reject(404, "not_found")
+            return
+        body = json.dumps({"status": "ok"}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _reject(self, status: int, code: str) -> None:
         body = (json.dumps({"type": "result", "payload": {"error": {"code": code}}}) + "\n").encode()
         self.send_response(status)

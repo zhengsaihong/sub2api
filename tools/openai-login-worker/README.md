@@ -69,7 +69,7 @@ docker run -d --name openai-login-worker \
 | `NODE_EXECUTABLE` | Node 可执行文件，默认 `node` |
 | `OPENAI_TWO_FA_LOGIN_WORKER_TOKEN` | 可选 Bearer Token；设置后请求必须带 `Authorization: Bearer <token>` |
 
-健康检查可用 `POST /login`（无 body 会返回 400，即服务在线）。
+健康检查使用 `GET /health`，正常时返回 `200` 和 `{"status":"ok"}`。
 
 ## 与 Sub2API 对接
 
