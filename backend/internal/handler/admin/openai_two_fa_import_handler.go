@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
@@ -13,15 +14,17 @@ import (
 // an external login worker and imports the returned OAuth credentials as
 // OpenAI OAuth accounts, reusing the Codex session import pipeline.
 type OpenAITwoFAImportHandler struct {
-	svc     *service.OpenAITwoFAImportService
-	account *AccountHandler
+	svc           *service.OpenAITwoFAImportService
+	account       *AccountHandler
+	credentialOps *service.AccountTokenGuardV2Service
 }
 
 func NewOpenAITwoFAImportHandler(
 	svc *service.OpenAITwoFAImportService,
 	account *AccountHandler,
+	credentialOps *service.AccountTokenGuardV2Service,
 ) *OpenAITwoFAImportHandler {
-	return &OpenAITwoFAImportHandler{svc: svc, account: account}
+	return &OpenAITwoFAImportHandler{svc: svc, account: account, credentialOps: credentialOps}
 }
 
 // OpenAITwoFAImportStartRequest mirrors CodexSessionImportRequest for account
@@ -92,7 +95,7 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 		SkipDefaultGroupBind: req.SkipDefaultGroupBind,
 	}
 
-	importer := buildOpenAITwoFAImporter(h.account, importReq)
+	importer := buildOpenAITwoFAImporter(h.account, h.credentialOps, importReq)
 
 	batch, err := h.svc.Start(entries, loginProxyURL, importer)
 	if err != nil {
@@ -121,11 +124,11 @@ func (h *OpenAITwoFAImportHandler) Config(c *gin.Context) {
 
 // buildOpenAITwoFAImporter adapts the Codex session import pipeline to the
 // per-entry importer callback used by the login batch runner.
-func buildOpenAITwoFAImporter(account *AccountHandler, req CodexSessionImportRequest) service.OpenAITwoFAImporter {
-	return func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+func buildOpenAITwoFAImporter(account *AccountHandler, credentialOps *service.AccountTokenGuardV2Service, req CodexSessionImportRequest) service.OpenAITwoFAImporter {
+	return func(ctx context.Context, index int, entry service.OpenAITwoFAEntry, credential map[string]any) (int64, string, error) {
 		entries := []codexImportEntry{{Index: index, Value: credential}}
 		entryReq := req
-		entryReq.Name = email
+		entryReq.Name = entry.Email
 		result, err := account.importCodexSessions(ctx, entryReq, entries)
 		if err != nil {
 			return 0, "failed", err
@@ -134,6 +137,24 @@ func buildOpenAITwoFAImporter(account *AccountHandler, req CodexSessionImportReq
 			return 0, "failed", nil
 		}
 		item := result.Items[0]
+		if credentialOps == nil {
+			return 0, "failed", errors.New("credential_operations_unavailable")
+		}
+		if item.AccountID <= 0 {
+			return 0, "failed", errors.New("account_id_missing")
+		}
+		if _, err := credentialOps.SaveAccount(ctx, item.AccountID, service.AccountTokenGuardV2AccountInput{
+			LoginEmail:         entry.Email,
+			CredentialMode:     service.OpenAIOAuthReauthModePasswordTOTP,
+			Engine:             service.OpenAIOAuthReauthEngineSessionStudio,
+			ProxySource:        service.OpenAIOAuthReauthProxySourceAccount,
+			Password:           entry.Password,
+			TOTPSecret:         entry.MFASecret,
+			Enabled:            true,
+			AutoReloginEnabled: true,
+		}); err != nil {
+			return 0, "failed", err
+		}
 		return item.AccountID, item.Action, nil
 	}
 }

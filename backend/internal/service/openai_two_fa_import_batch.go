@@ -249,7 +249,7 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 	}
 
 	setStatus(TwoFAStatusImporting, "")
-	accountID, action, err := importer(ctx, task.Index, entry.Email, credential)
+	accountID, action, err := importer(ctx, task.Index, entry, credential)
 	if err != nil {
 		setStatus(TwoFAStatusImportFailed, sanitizeTwoFALoginError(err))
 		return

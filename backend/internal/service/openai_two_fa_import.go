@@ -95,7 +95,7 @@ const (
 // OpenAITwoFAImporter is a callback supplied by the handler to persist a credential
 // after a successful login. It returns (accountID, action, err).
 // action is one of "created", "updated", "skipped", "failed".
-type OpenAITwoFAImporter func(ctx context.Context, index int, email string, credential map[string]any) (accountID int64, action string, err error)
+type OpenAITwoFAImporter func(ctx context.Context, index int, entry OpenAITwoFAEntry, credential map[string]any) (accountID int64, action string, err error)
 
 // OpenAITwoFABatchSnapshot is a stable, copyable view of batch state for HTTP responses.
 type OpenAITwoFABatchSnapshot struct {

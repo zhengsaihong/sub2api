@@ -272,7 +272,8 @@ func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	var seenMu sync.Mutex
-	batch, err := svc.Start(entries, "http://proxy.test:8080", func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+	batch, err := svc.Start(entries, "http://proxy.test:8080", func(ctx context.Context, index int, entry OpenAITwoFAEntry, credential map[string]any) (int64, string, error) {
+		email := entry.Email
 		seenMu.Lock()
 		seen[email] = true
 		seenMu.Unlock()
@@ -323,7 +324,7 @@ func TestOpenAITwoFAImportBatchFailurePaths(t *testing.T) {
 		{Email: "fail@b.co", Password: "pw", MFASecret: "sec"},
 		{Email: "boom@b.co", Password: "pw", MFASecret: "sec"},
 	}
-	batch, err := svc.Start(entries, "", func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+	batch, err := svc.Start(entries, "", func(ctx context.Context, index int, entry OpenAITwoFAEntry, credential map[string]any) (int64, string, error) {
 		return 0, "failed", fmt.Errorf("must not import on login failure")
 	})
 	if err != nil {
@@ -346,11 +347,15 @@ func TestOpenAITwoFAImportServiceRequiresEndpointAndImporter(t *testing.T) {
 		t.Fatal("endpoint must be unset in a clean environment")
 	}
 	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
-	if _, err := svc.Start(entries, "", func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+	if _, err := svc.Start(entries, "", func(context.Context, int, OpenAITwoFAEntry, map[string]any) (int64, string, error) {
+		return 0, "created", nil
+	}); err == nil {
 		t.Fatal("expected missing-endpoint error")
 	}
 	svc.endpoint = "https://login.example.test"
-	if _, err := svc.Start(nil, "", func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+	if _, err := svc.Start(nil, "", func(context.Context, int, OpenAITwoFAEntry, map[string]any) (int64, string, error) {
+		return 0, "created", nil
+	}); err == nil {
 		t.Fatal("expected empty-batch error")
 	}
 	if _, err := svc.Start(entries, "", nil); err == nil {
@@ -362,7 +367,9 @@ func TestOpenAITwoFAImportServiceRejectsInvalidEndpointScheme(t *testing.T) {
 	svc := NewOpenAITwoFAImportService()
 	svc.endpoint = "ftp://login.example.test"
 	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
-	if _, err := svc.Start(entries, "", func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+	if _, err := svc.Start(entries, "", func(context.Context, int, OpenAITwoFAEntry, map[string]any) (int64, string, error) {
+		return 0, "created", nil
+	}); err == nil {
 		t.Fatal("expected endpoint scheme validation to block start")
 	}
 }

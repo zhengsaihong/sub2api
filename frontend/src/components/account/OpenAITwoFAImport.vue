@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-4">
+    <CredentialEncryptionSetup @ready="encryptionReady = $event" />
     <p class="input-hint">
       {{ t('admin.accounts.twoFaImport.hint') }}
     </p>
@@ -60,7 +61,7 @@
         v-if="!busy && !rows.length"
         type="button"
         class="btn btn-primary"
-        :disabled="endpointMissing || raw.trim() === ''"
+        :disabled="endpointMissing || !encryptionReady || raw.trim() === ''"
         data-testid="two-fa-start"
         @click="run"
       >
@@ -71,6 +72,7 @@
         type="button"
         class="btn btn-primary"
         data-testid="two-fa-retry"
+        :disabled="endpointMissing || !encryptionReady"
         @click="retryFailed"
       >
         {{ t('admin.accounts.twoFaImport.retry') }}
@@ -101,6 +103,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import CredentialEncryptionSetup from './CredentialEncryptionSetup.vue'
 import {
   getOpenAITwoFAImportConfig,
   getOpenAITwoFAImportStatus,
@@ -133,6 +136,7 @@ const busy = ref(false)
 const batchId = ref<string | null>(null)
 const batchStatus = ref<'running' | 'finished' | null>(null)
 const endpointMissing = ref(false)
+const encryptionReady = ref(false)
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 let disposed = false
 
@@ -171,7 +175,7 @@ function statusClass(status: OpenAITwoFATaskStatus) {
 }
 
 async function run() {
-  if (busy.value || endpointMissing.value) return
+  if (busy.value || endpointMissing.value || !encryptionReady.value) return
   parseError.value = ''
   let parsed: Array<{ email: string }>
   try {
@@ -202,7 +206,7 @@ async function run() {
 }
 
 async function retryFailed() {
-  if (busy.value || endpointMissing.value || !hasRetryable.value) return
+  if (busy.value || endpointMissing.value || !encryptionReady.value || !hasRetryable.value) return
   const failed = new Set(
     rows.value
       .filter(row => row.status === 'failed' || row.status === 'import_failed')

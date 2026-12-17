@@ -229,7 +229,7 @@ export default {
       twoFaImport: {
         title: 'Account credentials (email----password----TOTP secret, one per line)',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
-        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported), up to 100 entries and 3 concurrent logins. Failed records can be retried in this dialog; credentials kept for retry are cleared when the dialog closes.',
+        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported), up to 100 entries and 3 concurrent logins. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
         start: 'Login and Import',
         retry: 'Continue Incomplete Records',
         stop: 'Stop Watching',
@@ -241,11 +241,11 @@ export default {
         states: {
           waiting: 'Waiting',
           logging_in: 'Logging in',
-          importing: 'Importing',
-          done: 'Imported',
+          importing: 'Importing and enrolling in Credential Operations…',
+          done: 'Imported and enrolled in Credential Operations',
           skipped: 'Skipped (already exists)',
           failed: 'Login incomplete; retry and check credentials and the login service',
-          import_failed: 'Login completed, but account import failed; check account settings and retry'
+          import_failed: 'Login completed, but account import or Credential Operations enrollment failed; check settings and retry'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',

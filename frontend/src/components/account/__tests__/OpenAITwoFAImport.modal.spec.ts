@@ -103,6 +103,12 @@ function mountModal() {
     global: {
       stubs: {
         BaseDialog: BaseDialogStub,
+        CredentialEncryptionSetup: defineComponent({
+          name: 'CredentialEncryptionSetup',
+          emits: ['ready'],
+          mounted() { this.$emit('ready', true) },
+          template: '<div data-testid="credential-encryption-setup" />',
+        }),
         OAuthAuthorizationFlow: OAuthAuthorizationFlowStub,
         ConfirmDialog: true,
         Select: true,

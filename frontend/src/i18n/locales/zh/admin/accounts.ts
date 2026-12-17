@@ -458,7 +458,7 @@ export default {
       twoFaImport: {
         title: '账号凭据（email----password----TOTP 密钥，每行一条）',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
-        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔），最多 100 条，同时最多处理 3 个账号。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
+        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔），最多 100 条，同时最多处理 3 个账号。导入后会在凭证运营中加密保存登录凭据并开启巡检、自动重登。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
         start: '登录并导入',
         retry: '继续未完成的记录',
         stop: '停止刷新',
@@ -470,11 +470,11 @@ export default {
         states: {
           waiting: '等待中',
           logging_in: '登录中',
-          importing: '导入中',
-          done: '已导入',
+          importing: '导入并登记凭证运营…',
+          done: '已导入并加入凭证运营',
           skipped: '已跳过（账号已存在）',
           failed: '登录未完成，可重试；请检查凭据与首次登录服务',
-          import_failed: '登录完成，但账号导入失败；请检查账号设置后重试'
+          import_failed: '登录完成，但账号导入或凭证运营登记未完成；请检查账号设置后重试'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',
