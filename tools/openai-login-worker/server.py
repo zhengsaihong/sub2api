@@ -18,7 +18,7 @@ The response is a stream of newline-delimited JSON events:
 or on failure:
 
     {"type":"result","payload":{"error":{"code":"password_rejected",
-                                         "message":"Excel password/TOTP login failed (stage=web_login, reason=password_rejected)"}}}
+                                         "message":"password/TOTP login failed"}}}
 
 Credentials only ever live in memory: they are streamed to the caller and never
 written to disk. Worker stdout/stderr from the Node protocol runner is captured
@@ -27,11 +27,13 @@ passwords or tokens can never leak back in an error string.
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -45,6 +47,7 @@ PORT = int(os.getenv("PORT", "8080"))
 TOSUB2_ROOT = Path(os.getenv("TOSUB2_ROOT", "/build/tosub2")).resolve()
 BEARER_TOKEN = (os.getenv("OPENAI_TWO_FA_LOGIN_WORKER_TOKEN") or os.getenv("LOGIN_WORKER_TOKEN") or "").strip()
 MAX_BODY_BYTES = 64 * 1024
+CODEX_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 LOGGER = logging.getLogger("openai_login_worker")
@@ -60,21 +63,74 @@ def _issue_task_id() -> int:
         return _next_task_id
 
 
-def _credential_payload(credentials: dict) -> dict:
-    """Reduce the runner credential to what the import pipeline consumes."""
-    payload = {
-        "access_token": str(credentials.get("access_token") or ""),
-        "refresh_token": str(credentials.get("refresh_token") or ""),
-        "id_token": str(credentials.get("id_token") or ""),
-    }
-    for source, target in (
-        ("chatgpt_account_id", "account_id"),
-        ("chatgpt_user_id", "user_id"),
+def _jwt_payload(token: str) -> dict:
+    try:
+        encoded = token.split(".")[1]
+        value = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        return value if isinstance(value, dict) else {}
+    except (ValueError, TypeError, IndexError, json.JSONDecodeError):
+        return {}
+
+
+def _credential_payload(credentials: dict, extra: dict, email: str) -> dict | None:
+    """Project the standard Codex OAuth result into the import credential."""
+    access_token = str(credentials.get("access_token") or "")
+    refresh_token = str(credentials.get("refresh_token") or "")
+    id_token = str(credentials.get("id_token") or "")
+    claims = _jwt_payload(id_token)
+    audience = claims.get("aud")
+    audiences = audience if isinstance(audience, list) else [audience]
+    expires_at = claims.get("exp")
+    if (
+        not access_token
+        or not refresh_token
+        or not id_token
+        or CODEX_CLIENT_ID not in audiences
+        or str(claims.get("email") or "").lower() != email.lower()
+        or not isinstance(expires_at, (int, float))
+        or expires_at <= time.time()
     ):
-        value = credentials.get(source)
-        if isinstance(value, str) and value:
-            payload[target] = value
-    return payload
+        return None
+
+    def first(*names: str) -> str:
+        for source in (credentials, extra):
+            for name in names:
+                value = source.get(name)
+                if isinstance(value, str) and value:
+                    return value
+        return ""
+
+    account_id = first("chatgpt_account_id", "account_id")
+    user_id = first("chatgpt_user_id", "user_id")
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "id_token": id_token,
+        "email": email,
+        "chatgpt_account_id": account_id,
+        "chatgpt_user_id": user_id,
+        "account_id": account_id,
+        "user_id": user_id,
+        "client_id": CODEX_CLIENT_ID,
+        "expires_at": str(credentials.get("expires_at") or extra.get("expires_at") or ""),
+        "plan_type": first("plan_type"),
+    }
+
+
+def _build_claim(task_id: int, email: str, password: str, mfa_secret: str, proxy_url: str) -> dict:
+    claim = {
+        "task_id": task_id,
+        "account_id": task_id,
+        "oauth_profile": "codex",
+        "engine": "local_worker",
+        "credential_mode": "password_totp",
+        "login_email": email,
+        "password": password,
+        "totp_secret": mfa_secret,
+    }
+    if proxy_url:
+        claim["proxy_url"] = proxy_url
+    return claim
 
 
 class StreamingAPI:
@@ -97,6 +153,7 @@ class StreamingAPI:
 
     def credentials(self, task_id: int, credentials: dict, extra: dict | None = None):
         self._credential = dict(credentials or {})
+        self._extra = dict(extra or {})
         return {"status": "succeeded"}
 
     def private_protocol_diagnostics(self, stdout: str, stderr: str) -> None:
@@ -180,18 +237,7 @@ class LoginHandler(BaseHTTPRequestHandler):
 
         task_id = _issue_task_id()
         api = StreamingAPI(emit)
-        claim = {
-            "task_id": task_id,
-            "account_id": task_id,
-            "oauth_profile": "excel",
-            "engine": "local_worker",
-            "credential_mode": "password_totp",
-            "login_email": email,
-            "password": password,
-            "totp_secret": mfa_secret,
-        }
-        if proxy_url:
-            claim["proxy_url"] = proxy_url
+        claim = _build_claim(task_id, email, password, mfa_secret, proxy_url)
 
         try:
             worker.process_password_claim(api, claim)
@@ -214,8 +260,8 @@ class LoginHandler(BaseHTTPRequestHandler):
             return
 
         credential = getattr(api, "_credential", None)
-        payload = _credential_payload(credential or {})
-        if payload["access_token"] and payload["refresh_token"] and payload["id_token"]:
+        payload = _credential_payload(credential or {}, getattr(api, "_extra", {}), email)
+        if payload:
             emit({"type": "result", "payload": {"credential": payload}})
         else:
             emit(

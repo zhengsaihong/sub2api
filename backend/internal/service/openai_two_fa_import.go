@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	twoFALoginRequestTimeout = 5 * time.Minute
+	twoFALoginRequestTimeout = 25 * time.Minute
 	twoFABatchTTL            = 2 * time.Hour
 	twoFAMaxEntries          = 100
 	twoFAMaxConcurrent       = 3
@@ -98,10 +98,10 @@ type OpenAITwoFAImporter func(ctx context.Context, index int, email string, cred
 
 // OpenAITwoFABatchSnapshot is a stable, copyable view of batch state for HTTP responses.
 type OpenAITwoFABatchSnapshot struct {
-	ID        string                      `json:"id"`
-	Status    string                      `json:"status"`
-	Tasks     []OpenAITwoFATaskSnapshot   `json:"tasks"`
-	CreatedAt time.Time                   `json:"created_at"`
+	ID        string                    `json:"id"`
+	Status    string                    `json:"status"`
+	Tasks     []OpenAITwoFATaskSnapshot `json:"tasks"`
+	CreatedAt time.Time                 `json:"created_at"`
 }
 
 // OpenAITwoFATaskSnapshot holds per-entry status.

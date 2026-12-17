@@ -2,9 +2,10 @@
 
 为 Sub2API 后端的「OpenAI 2FA 登录导入」功能提供独立的登录服务。后端通过
 `OPENAI_TWO_FA_LOGIN_ENDPOINT` 指向本服务；本服务使用账号邮箱 + 密码 + TOTP 密钥，
-在服务端完成 OpenAI（Excel PKCE profile）OAuth 登录，并把获得的
+在服务端完成标准 Codex OAuth 登录，并把获得的
 `access_token` / `refresh_token` / `id_token` 以 NDJSON 流式协议返回给后端，
-由后端复用既有 OAuth 导入管道创建账号。凭据只在内存中流转，不落盘、不写日志。
+由后端复用既有 OAuth 导入管道创建账号。后端会核验 ID Token 的邮箱和 OAuth
+客户端，不匹配时不会导入或显示成功。凭据只在内存中流转，不落盘、不写日志。
 
 ## 协议
 
@@ -26,7 +27,7 @@ Content-Type: application/json
 失败时最后一行为：
 
 ```
-{"type":"result","payload":{"error":{"code":"login_failed","message":"Excel password/TOTP login failed (stage=web_login, reason=password_rejected)"}}}
+{"type":"result","payload":{"error":{"code":"login_failed","message":"password/TOTP login failed"}}}
 ```
 
 错误信息只包含阶段/原因短标签，不会回显密码或令牌。
@@ -95,18 +96,15 @@ OPENAI_TWO_FA_LOGIN_TOKEN=<与 worker 的 OPENAI_TWO_FA_LOGIN_WORKER_TOKEN 相�
 | --- | --- |
 | `server.py` | 本仓库新增：NDJSON 协议 HTTP 服务 |
 | `openai_oauth_reauth_worker.py` | 移植自 ranxi/sub2api：`process_password_claim` 登录引擎 |
-| `openai_excel_oauth_adapter.py` | 移植：把 toSub2 运行时改造为 Excel PKCE profile |
-| `openai_excel_password_flow.mjs` | 移植：密码 + TOTP + 工作区选择的网页登录流程 |
-| `openai_excel_2fa_login.py` | 移植：隔离 CLI（调试用，可选） |
+| `openai_excel_oauth_adapter.py` | 原项目保留的隔离 Excel PKCE 实验适配器；首次登录不使用 |
+| `openai_excel_password_flow.mjs` | 原项目保留的隔离 Excel 登录流程；首次登录不使用 |
+| `openai_excel_2fa_login.py` | 原项目保留的隔离调试 CLI；首次登录不使用 |
 | `openai_totp_rotation.py` / `openai_totp_journal.mjs` | 移植：TOTP 轮换相关（导入路径所需） |
 | `package.json` / `package-lock.json` | toSub2 目录内所需的 `jsdom` 依赖锁定 |
 
 ## 注意事项
 
-- 登录协议对网页结构敏感；OpenAI 改版后可能需要更新 toSub2 commit 与适配器补丁
-  （`openai_excel_oauth_adapter.py` 中 `replace_exact` 均为精确匹配，失败即报
-  `unsupported_toSub2_runtime_layout`，不会静默降级）。
-- 单次登录上限约 10 分钟（worker 内部），Sub2API 后端单请求超时为 5 分钟；
-  正常登录远快于该值，如遇超时可检查代理或风控阶段标签。
+- 登录协议对网页结构敏感；OpenAI 改版后可能需要更新固定的 toSub2 commit。
+- worker 与 Sub2API 后端的单次登录上限均为 25 分钟；超时可检查代理或风控阶段标签。
 - 镜像内 Node 为按架构下载的官方二进制；默认构建 amd64。arm64 需带
   `--platform linux/arm64` 并确认构建参数 `TARGETARCH=arm64`。

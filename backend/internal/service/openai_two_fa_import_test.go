@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 )
 
 func TestParseOpenAITwoFALinesValid(t *testing.T) {
@@ -104,6 +107,73 @@ func TestSanitizeTwoFACredentialDropsSecrets(t *testing.T) {
 	}
 }
 
+func TestValidateTwoFALoginCredentialRequiresMatchingCodexIdentity(t *testing.T) {
+	credential := func(email string, audience string, expiresAt time.Time) map[string]any {
+		return map[string]any{
+			"access_token":  "access",
+			"refresh_token": "refresh",
+			"id_token":      twoFATestIDToken(email, []string{audience}, expiresAt),
+		}
+	}
+	valid := credential("user@example.com", openai.ClientID, time.Now().Add(time.Hour))
+	if err := validateTwoFALoginCredential("user@example.com", valid); err != nil {
+		t.Fatalf("valid Codex credential rejected: %v", err)
+	}
+
+	cases := []struct {
+		name       string
+		email      string
+		credential map[string]any
+		want       string
+	}{
+		{
+			name:       "wrong_oauth_client",
+			email:      "user@example.com",
+			credential: credential("user@example.com", "another-client", time.Now().Add(time.Hour)),
+			want:       "login_provider_mismatch",
+		},
+		{
+			name:       "wrong_email",
+			email:      "other@example.com",
+			credential: valid,
+			want:       "login_identity_mismatch",
+		},
+		{
+			name:       "expired",
+			email:      "user@example.com",
+			credential: credential("user@example.com", openai.ClientID, time.Now().Add(-time.Hour)),
+			want:       "login_identity_unverified",
+		},
+		{
+			name:  "incomplete",
+			email: "user@example.com",
+			credential: map[string]any{
+				"access_token": "access",
+				"id_token":     valid["id_token"],
+			},
+			want: "login_credentials_incomplete",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateTwoFALoginCredential(tc.email, tc.credential)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("error = %v, want %s", err, tc.want)
+			}
+		})
+	}
+}
+
+func twoFATestIDToken(email string, audience []string, expiresAt time.Time) string {
+	payload, _ := json.Marshal(map[string]any{
+		"email": email,
+		"aud":   audience,
+		"exp":   expiresAt.Unix(),
+	})
+	encode := base64.RawURLEncoding.EncodeToString
+	return encode([]byte(`{"alg":"none"}`)) + "." + encode(payload) + ".test"
+}
+
 func TestParseTwoFALoginEventVariants(t *testing.T) {
 	result := parseEventLine(t, map[string]any{
 		"type": "result",
@@ -181,7 +251,19 @@ func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		fmt.Fprintln(w, `{"type":"progress","payload":{"stage":"password"}}`)
-		fmt.Fprintln(w, `{"type":"result","payload":{"credential":{"access_token":"at","refresh_token":"rt","id_token":"idt","password":"x"}}}`)
+		idToken := twoFATestIDToken(
+			requestBody["email"].(string),
+			[]string{openai.ClientID},
+			time.Now().Add(time.Hour),
+		)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"type": "result",
+			"payload": map[string]any{
+				"credential": map[string]any{
+					"access_token": "at", "refresh_token": "rt", "id_token": idToken, "password": "x",
+				},
+			},
+		})
 	}))
 
 	entries := []OpenAITwoFAEntry{

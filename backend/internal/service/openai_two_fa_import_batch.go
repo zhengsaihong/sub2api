@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 )
 
 // OpenAITwoFAImportService coordinates batch login jobs against an external
@@ -309,6 +311,9 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 		line, err := reader.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
 			if credential, perr := parseTwoFALoginEvent(line); perr == nil && credential != nil {
+				if verr := validateTwoFALoginCredential(entry.Email, credential); verr != nil {
+					return nil, verr
+				}
 				return credential, nil
 			} else if perr != nil && errors.Is(perr, errTwoFALoginRejected) {
 				return nil, perr
@@ -379,7 +384,11 @@ func hasTwoFACredentialToken(m map[string]any) bool {
 // account importer consumes. Login secrets and arbitrary worker payloads are
 // never persisted.
 func sanitizeTwoFACredential(raw map[string]any) map[string]any {
-	allowed := []string{"access_token", "refresh_token", "id_token", "plan_type", "expires_at", "account_id", "user_id"}
+	allowed := []string{
+		"access_token", "refresh_token", "id_token", "email", "client_id",
+		"plan_type", "expires_at", "account_id", "chatgpt_account_id",
+		"user_id", "chatgpt_user_id",
+	}
 	out := make(map[string]any, len(allowed))
 	for _, key := range allowed {
 		if v, ok := raw[key]; ok {
@@ -390,6 +399,32 @@ func sanitizeTwoFACredential(raw map[string]any) map[string]any {
 		return nil
 	}
 	return out
+}
+
+// Login succeeded only when the provider-issued identity belongs to the
+// requested email and was issued to the Codex OAuth client used by this
+// application. A token from another OpenAI OAuth client cannot be relabeled
+// locally without breaking refresh and upstream access.
+func validateTwoFALoginCredential(expectedEmail string, credential map[string]any) error {
+	for _, key := range []string{"access_token", "refresh_token", "id_token"} {
+		if value, _ := credential[key].(string); strings.TrimSpace(value) == "" {
+			return errors.New("login_credentials_incomplete")
+		}
+	}
+	idToken, _ := credential["id_token"].(string)
+	claims, err := openai.ParseIDToken(idToken)
+	if err != nil || claims == nil {
+		return errors.New("login_identity_unverified")
+	}
+	if !strings.EqualFold(strings.TrimSpace(claims.Email), strings.TrimSpace(expectedEmail)) {
+		return errors.New("login_identity_mismatch")
+	}
+	for _, audience := range claims.Aud {
+		if strings.TrimSpace(audience) == openai.ClientID {
+			return nil
+		}
+	}
+	return errors.New("login_provider_mismatch")
 }
 
 func twoFAEventErrorDetail(payload map[string]any) string {
