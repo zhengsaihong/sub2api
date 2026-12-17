@@ -457,7 +457,7 @@ export default {
       },
       twoFaImport: {
         title: '账号凭据（email----password----TOTP 密钥，每行一条）',
-        placeholder: 'user@example.com----password----JBSWY3DPEHPK3PXP',
+        placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
         hint: '每行通过自动登录创建一个 OpenAI OAuth 账号；已存在相同身份的账号会被跳过。',
         start: '开始批量导入',
         retry: '重试批量导入',

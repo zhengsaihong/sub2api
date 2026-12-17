@@ -228,7 +228,7 @@ export default {
       },
       twoFaImport: {
         title: 'Account credentials (email----password----TOTP secret, one per line)',
-        placeholder: 'user@example.com----password----JBSWY3DPEHPK3PXP',
+        placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
         hint: 'Each line creates one OpenAI OAuth account via an automatic login. Existing accounts with the same identity are skipped.',
         start: 'Start Batch Import',
         retry: 'Retry Batch Import',
