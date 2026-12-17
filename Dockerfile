@@ -11,6 +11,7 @@ ARG NODE_IMAGE=node:24-alpine
 ARG GOLANG_IMAGE=golang:1.27.5-alpine
 ARG ALPINE_IMAGE=alpine:3.21
 ARG POSTGRES_IMAGE=postgres:18-alpine
+ARG REAUTH_NODE_IMAGE=node:22.22.2-bookworm-slim
 ARG GOPROXY=https://goproxy.cn,direct
 ARG GOSUMDB=sum.golang.google.cn
 ARG NPM_CONFIG_REGISTRY=
@@ -103,6 +104,35 @@ RUN --mount=type=cache,id=sub2api-gomod,target=/go/pkg/mod \
 FROM ${POSTGRES_IMAGE} AS pg-client
 
 # -----------------------------------------------------------------------------
+# Stage 3b: Self-contained Credential Operations worker runtime
+# -----------------------------------------------------------------------------
+FROM ${REAUTH_NODE_IMAGE} AS reauth-node
+
+FROM python:3.12-slim-bookworm AS reauth-runtime
+ARG TOSUB2_COMMIT=8548397e89bf80e508eda64a87e0d556d43abc84
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 curl \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=reauth-node /usr/local/bin/node /usr/local/bin/node
+WORKDIR /build/tosub2
+RUN curl -fsSL --retry 3 "https://codeload.github.com/poxiao33/toSub2/tar.gz/$TOSUB2_COMMIT" \
+    | tar -xz --strip-components=1 -C /build/tosub2
+COPY tools/reauth-runtime/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY tools/reauth-runtime/requirements.txt /build/requirements.txt
+RUN python -m pip install --no-cache-dir --only-binary=:all: -r /build/requirements.txt
+COPY tools/openai_oauth_reauth_worker.py /build/worker.py
+COPY tools/reauth-runtime/package.py /build/package.py
+RUN python /build/package.py /out
+RUN OPENAI_REAUTH_WORKER_TOKEN=00000000000000000000000000000000 \
+    TOSUB2_ROOT=/out/tosub2 NODE_EXECUTABLE=/out/node \
+    /out/python /out/worker.py --check \
+    && /out/python -c 'import curl_cffi; from ssl import SSLContext' \
+    && /out/node -e 'require("/out/tosub2/node_modules/jsdom")'
+
+FROM scratch AS reauth-runtime-artifact
+COPY --from=reauth-runtime /out/ /
+
+# -----------------------------------------------------------------------------
 # Stage 4: Final Runtime Image
 # -----------------------------------------------------------------------------
 FROM ${ALPINE_IMAGE}
@@ -141,9 +171,12 @@ WORKDIR /app
 # Copy binary/resources with ownership to avoid extra full-layer chown copy
 COPY --from=backend-builder --chown=sub2api:sub2api /app/sub2api /app/sub2api
 COPY --from=backend-builder --chown=sub2api:sub2api /app/backend/resources /app/resources
+COPY --from=reauth-runtime-artifact --chown=sub2api:sub2api / /app/reauth-runtime/
 
 # Create data directory
 RUN mkdir -p /app/data && chown sub2api:sub2api /app/data
+
+ENV SUB2API_REAUTH_RUNTIME_ROOT=/app/reauth-runtime
 
 # Copy entrypoint script (fixes volume permissions then drops to sub2api)
 COPY deploy/docker-entrypoint.sh /app/docker-entrypoint.sh

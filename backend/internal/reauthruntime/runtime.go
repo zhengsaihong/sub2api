@@ -143,6 +143,15 @@ func (m *Manager) run() {
 func randomID() string { return fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()) }
 
 func (m *Manager) prepare(ctx context.Context) (string, error) {
+	if bundled := strings.TrimSpace(os.Getenv("SUB2API_REAUTH_RUNTIME_ROOT")); bundled != "" {
+		required := []string{"python", "node", "worker.py", "tosub2/src/protocol-login.mjs", "manifest.json"}
+		for _, name := range required {
+			if info, err := os.Stat(filepath.Join(bundled, name)); err != nil || info.IsDir() {
+				return "", errors.New("bundled runtime incomplete")
+			}
+		}
+		return bundled, nil
+	}
 	dir := filepath.Join(m.root, m.version+"-linux-"+runtime.GOARCH)
 	if info, err := os.Stat(filepath.Join(dir, "ready")); err == nil && info.Mode().IsRegular() {
 		return dir, nil

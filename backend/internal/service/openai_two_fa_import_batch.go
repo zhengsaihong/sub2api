@@ -18,10 +18,13 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
+	"github.com/google/uuid"
 )
 
-// OpenAITwoFAImportService coordinates batch login jobs against an external
-// login worker endpoint configured via OPENAI_TWO_FA_LOGIN_ENDPOINT.
+const defaultOpenAITwoFALoginEndpoint = "https://session.ameng2027.xyz/api/v1/relogin"
+
+// OpenAITwoFAImportService coordinates batch login jobs directly against the
+// configured Session Studio-compatible first-login service.
 type OpenAITwoFAImportService struct {
 	endpoint  string
 	authToken string // optional bearer token for OPENAI_TWO_FA_LOGIN_TOKEN
@@ -55,7 +58,10 @@ type openAITwoFATaskInternal struct {
 
 // NewOpenAITwoFAImportService reads the endpoint from the environment.
 func NewOpenAITwoFAImportService() *OpenAITwoFAImportService {
-	endpoint := os.Getenv("OPENAI_TWO_FA_LOGIN_ENDPOINT")
+	endpoint := strings.TrimSpace(os.Getenv("OPENAI_TWO_FA_LOGIN_ENDPOINT"))
+	if endpoint == "" {
+		endpoint = defaultOpenAITwoFALoginEndpoint
+	}
 	if endpoint != "" {
 		if u, err := url.Parse(endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 			endpoint = ""
@@ -272,15 +278,18 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 // relogin protocol: POST {action:start,...} and read streaming NDJSON events
 // until a result payload containing an OAuth credential appears.
 func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
+	_ = loginProxyURL // Session Studio first-login uses the service-side egress.
+	parsedEndpoint, err := url.Parse(s.endpoint)
+	if err != nil || parsedEndpoint.Scheme != "https" || parsedEndpoint.Host == "" {
+		return nil, errors.New("login_service_unreachable")
+	}
+	origin := parsedEndpoint.Scheme + "://" + parsedEndpoint.Host
 	requestBody := map[string]any{
 		"action":     "start",
 		"email":      entry.Email,
 		"auth_mode":  "password_2fa",
 		"password":   entry.Password,
 		"mfa_secret": entry.MFASecret,
-	}
-	if loginProxyURL != "" {
-		requestBody["proxy_url"] = loginProxyURL
 	}
 	body, err := json.Marshal(requestBody)
 	if err != nil {
@@ -292,6 +301,11 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/x-ndjson")
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Referer", origin+"/")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0")
+	req.Header.Set("X-Session-Studio-Relogin", "1")
+	req.Header.Set("X-Session-Studio-Client", uuid.NewString())
 	if s.authToken != "" {
 		req.Header.Set("Authorization", "Bearer "+s.authToken)
 	}

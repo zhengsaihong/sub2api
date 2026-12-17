@@ -218,7 +218,7 @@ func parseEventLine(t *testing.T, event map[string]any) map[string]any {
 
 func newTwoFATestService(t *testing.T, handler http.Handler) *OpenAITwoFAImportService {
 	t.Helper()
-	srv := httptest.NewServer(handler)
+	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
 	svc := NewOpenAITwoFAImportService()
 	svc.endpoint = srv.URL
@@ -246,8 +246,11 @@ func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
 			t.Errorf("decode login request: %v", err)
 		}
-		if requestBody["proxy_url"] != "http://proxy.test:8080" {
-			t.Errorf("login proxy = %v, want selected account proxy", requestBody["proxy_url"])
+		if _, ok := requestBody["proxy_url"]; ok {
+			t.Errorf("Session Studio first login must not send account proxy")
+		}
+		if r.Header.Get("X-Session-Studio-Relogin") != "1" || r.Header.Get("X-Session-Studio-Client") == "" {
+			t.Errorf("Session Studio headers missing")
 		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		fmt.Fprintln(w, `{"type":"progress","payload":{"stage":"password"}}`)
@@ -343,10 +346,11 @@ func TestOpenAITwoFAImportBatchFailurePaths(t *testing.T) {
 
 func TestOpenAITwoFAImportServiceRequiresEndpointAndImporter(t *testing.T) {
 	svc := NewOpenAITwoFAImportService()
-	if svc.EndpointConfigured() {
-		t.Fatal("endpoint must be unset in a clean environment")
+	if !svc.EndpointConfigured() || svc.endpoint != defaultOpenAITwoFALoginEndpoint {
+		t.Fatal("default Session Studio endpoint must be configured")
 	}
 	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
+	svc.endpoint = ""
 	if _, err := svc.Start(entries, "", func(context.Context, int, OpenAITwoFAEntry, map[string]any) (int64, string, error) {
 		return 0, "created", nil
 	}); err == nil {
