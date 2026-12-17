@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -69,6 +70,16 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 		return
 	}
 
+	var loginProxyURL string
+	if req.ProxyID != nil {
+		proxy, getErr := h.account.adminService.GetProxy(c.Request.Context(), *req.ProxyID)
+		if getErr != nil || proxy == nil || !proxy.IsActive() || proxy.IsExpired(time.Now()) {
+			response.BadRequest(c, "selected proxy is unavailable")
+			return
+		}
+		loginProxyURL = proxy.URL()
+	}
+
 	updateExisting := false
 	importReq := CodexSessionImportRequest{
 		Name:                 req.Name,
@@ -89,7 +100,7 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 
 	importer := buildOpenAITwoFAImporter(h.account, importReq)
 
-	batch, err := h.svc.Start(entries, importer)
+	batch, err := h.svc.Start(entries, loginProxyURL, importer)
 	if err != nil {
 		response.BadRequest(c, err.Error())
 		return

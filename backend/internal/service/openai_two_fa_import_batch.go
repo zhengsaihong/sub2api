@@ -75,7 +75,7 @@ func (s *OpenAITwoFAImportService) EndpointConfigured() bool {
 
 // Start validates entries, registers a batch and launches background login workers.
 // The returned snapshot reflects the initial state; poll with Get.
-func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, importer OpenAITwoFAImporter) (*OpenAITwoFABatchSnapshot, error) {
+func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) (*OpenAITwoFABatchSnapshot, error) {
 	if s.endpoint == "" {
 		return nil, errors.New("login endpoint not configured")
 	}
@@ -127,7 +127,7 @@ func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, importer Op
 	s.batches[id] = state
 	s.mu.Unlock()
 
-	go s.runBatch(ctx, state, append([]OpenAITwoFAEntry(nil), entries...), importer)
+	go s.runBatch(ctx, state, append([]OpenAITwoFAEntry(nil), entries...), loginProxyURL, importer)
 	return state.snapshot(), nil
 }
 
@@ -183,7 +183,7 @@ func generateTwoFABatchID() (string, error) {
 	return "2fa_" + hex.EncodeToString(buf), nil
 }
 
-func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITwoFABatchState, entries []OpenAITwoFAEntry, importer OpenAITwoFAImporter) {
+func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITwoFABatchState, entries []OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) {
 	defer func() {
 		state.mu.Lock()
 		state.batch.Status = "finished"
@@ -225,13 +225,13 @@ func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITw
 					state.mu.Unlock()
 				}
 			}()
-			s.processEntry(ctx, state, task, entry, importer)
+			s.processEntry(ctx, state, task, entry, loginProxyURL, importer)
 		}()
 	}
 	wg.Wait()
 }
 
-func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *openAITwoFABatchState, task *openAITwoFATaskInternal, entry OpenAITwoFAEntry, importer OpenAITwoFAImporter) {
+func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *openAITwoFABatchState, task *openAITwoFATaskInternal, entry OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) {
 	setStatus := func(st OpenAITwoFATaskStatus, msg string) {
 		state.mu.Lock()
 		task.Status = st
@@ -240,7 +240,7 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 	}
 
 	setStatus(TwoFAStatusLoggingIn, "")
-	credential, err := s.login(ctx, entry)
+	credential, err := s.login(ctx, entry, loginProxyURL)
 	if err != nil {
 		setStatus(TwoFAStatusFailed, sanitizeTwoFALoginError(err))
 		return
@@ -269,14 +269,18 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 // login performs the HTTP exchange with the external login worker using the
 // relogin protocol: POST {action:start,...} and read streaming NDJSON events
 // until a result payload containing an OAuth credential appears.
-func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry) (map[string]any, error) {
-	body, err := json.Marshal(map[string]any{
+func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
+	requestBody := map[string]any{
 		"action":     "start",
 		"email":      entry.Email,
 		"auth_mode":  "password_2fa",
 		"password":   entry.Password,
 		"mfa_secret": entry.MFASecret,
-	})
+	}
+	if loginProxyURL != "" {
+		requestBody["proxy_url"] = loginProxyURL
+	}
+	body, err := json.Marshal(requestBody)
 	if err != nil {
 		return nil, errors.New("build_request_failed")
 	}

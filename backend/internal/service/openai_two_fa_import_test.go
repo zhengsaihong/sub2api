@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -84,10 +85,10 @@ func TestSanitizeTwoFACredentialDropsSecrets(t *testing.T) {
 	raw := map[string]any{
 		"access_token":  "at",
 		"refresh_token": "rt",
-		"id_token":       "idt",
-		"password":       "leak",
-		"mfa_secret":     "leak",
-		"model_mapping":  map[string]any{"gpt-4": "gpt-4o"},
+		"id_token":      "idt",
+		"password":      "leak",
+		"mfa_secret":    "leak",
+		"model_mapping": map[string]any{"gpt-4": "gpt-4o"},
 	}
 	got := sanitizeTwoFACredential(raw)
 	if got["access_token"] != "at" || got["refresh_token"] != "rt" || got["id_token"] != "idt" {
@@ -171,6 +172,13 @@ func waitTwoFABatchFinished(t *testing.T, svc *OpenAITwoFAImportService, id stri
 
 func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var requestBody map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
+			t.Errorf("decode login request: %v", err)
+		}
+		if requestBody["proxy_url"] != "http://proxy.test:8080" {
+			t.Errorf("login proxy = %v, want selected account proxy", requestBody["proxy_url"])
+		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		fmt.Fprintln(w, `{"type":"progress","payload":{"stage":"password"}}`)
 		fmt.Fprintln(w, `{"type":"result","payload":{"credential":{"access_token":"at","refresh_token":"rt","id_token":"idt","password":"x"}}}`)
@@ -181,8 +189,11 @@ func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 		{Email: "c@d.co", Password: "pw", MFASecret: "sec"},
 	}
 	seen := map[string]bool{}
-	batch, err := svc.Start(entries, func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+	var seenMu sync.Mutex
+	batch, err := svc.Start(entries, "http://proxy.test:8080", func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+		seenMu.Lock()
 		seen[email] = true
+		seenMu.Unlock()
 		if _, leaked := credential["password"]; leaked {
 			t.Fatalf("password leaked into import credential for %s", email)
 		}
@@ -230,7 +241,7 @@ func TestOpenAITwoFAImportBatchFailurePaths(t *testing.T) {
 		{Email: "fail@b.co", Password: "pw", MFASecret: "sec"},
 		{Email: "boom@b.co", Password: "pw", MFASecret: "sec"},
 	}
-	batch, err := svc.Start(entries, func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
+	batch, err := svc.Start(entries, "", func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
 		return 0, "failed", fmt.Errorf("must not import on login failure")
 	})
 	if err != nil {
@@ -253,14 +264,14 @@ func TestOpenAITwoFAImportServiceRequiresEndpointAndImporter(t *testing.T) {
 		t.Fatal("endpoint must be unset in a clean environment")
 	}
 	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
-	if _, err := svc.Start(entries, func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+	if _, err := svc.Start(entries, "", func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
 		t.Fatal("expected missing-endpoint error")
 	}
 	svc.endpoint = "https://login.example.test"
-	if _, err := svc.Start(nil, func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+	if _, err := svc.Start(nil, "", func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
 		t.Fatal("expected empty-batch error")
 	}
-	if _, err := svc.Start(entries, nil); err == nil {
+	if _, err := svc.Start(entries, "", nil); err == nil {
 		t.Fatal("expected missing-importer error")
 	}
 }
@@ -269,7 +280,7 @@ func TestOpenAITwoFAImportServiceRejectsInvalidEndpointScheme(t *testing.T) {
 	svc := NewOpenAITwoFAImportService()
 	svc.endpoint = "ftp://login.example.test"
 	entries := []OpenAITwoFAEntry{{Email: "a@b.co", Password: "pw", MFASecret: "sec"}}
-	if _, err := svc.Start(entries, func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
+	if _, err := svc.Start(entries, "", func(context.Context, int, string, map[string]any) (int64, string, error) { return 0, "created", nil }); err == nil {
 		t.Fatal("expected endpoint scheme validation to block start")
 	}
 }

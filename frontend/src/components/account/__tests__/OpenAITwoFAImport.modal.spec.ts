@@ -1,0 +1,175 @@
+import { defineComponent, nextTick } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { createAccountMock, getOpenAITwoFAImportConfigMock } = vi.hoisted(() => ({
+  createAccountMock: vi.fn(),
+  getOpenAITwoFAImportConfigMock: vi.fn().mockResolvedValue({ enabled: true }),
+}))
+
+vi.mock('@/stores/app', () => ({
+  useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }),
+}))
+
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({ isSimpleMode: true }),
+}))
+
+vi.mock('@/api/admin', () => ({
+  adminAPI: {
+    accounts: {
+      create: createAccountMock,
+      probeUpstreamBilling: vi.fn().mockResolvedValue({}),
+      previewUpstreamGroup: vi.fn().mockResolvedValue({}),
+      syncUpstreamModels: vi.fn().mockResolvedValue({ models: [], metadata: {} }),
+      checkMixedChannelRisk: vi.fn().mockResolvedValue({ has_risk: false }),
+      importCodexSession: vi.fn().mockResolvedValue({}),
+      createOpenAICodexPAT: vi.fn().mockResolvedValue({}),
+    },
+    antigravity: {
+      refreshAntigravityToken: vi.fn().mockResolvedValue({ access_token: 'tok' }),
+    },
+    settings: {
+      getWebSearchEmulationConfig: vi.fn().mockResolvedValue({ enabled: false, providers: [] }),
+      getSettings: vi.fn().mockResolvedValue({}),
+    },
+    tlsFingerprintProfiles: {
+      list: vi.fn().mockResolvedValue([]),
+    },
+  },
+}))
+
+vi.mock('@/api/admin/accounts', () => ({
+  getAntigravityDefaultModelMapping: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('@/api/admin/openaiTwoFAImport', async () => {
+  const actual = await vi.importActual<typeof import('@/api/admin/openaiTwoFAImport')>(
+    '@/api/admin/openaiTwoFAImport'
+  )
+  return {
+    ...actual,
+    getOpenAITwoFAImportConfig: getOpenAITwoFAImportConfigMock,
+    startOpenAITwoFAImport: vi.fn().mockResolvedValue({ id: 'batch-1' }),
+    getOpenAITwoFAImportStatus: vi.fn().mockResolvedValue({ id: 'batch-1', status: 'running', tasks: [], created_at: '' }),
+  }
+})
+
+vi.mock('vue-i18n', async () => {
+  const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
+  return {
+    ...actual,
+    useI18n: () => ({ t: (key: string) => key }),
+  }
+})
+
+import CreateAccountModal from '../CreateAccountModal.vue'
+
+const BaseDialogStub = defineComponent({
+  name: 'BaseDialog',
+  props: { show: { type: Boolean, default: false } },
+  template: '<div v-if="show"><slot /><slot name="footer" /></div>',
+})
+
+const OAuthAuthorizationFlowStub = defineComponent({
+  name: 'OAuthAuthorizationFlow',
+  props: ['addMethod', 'authUrl', 'sessionId', 'loading', 'error', 'showHelp',
+    'showProxyWarning', 'allowMultiple', 'showCookieOption', 'showRefreshTokenOption',
+    'showMobileRefreshTokenOption', 'showSessionTokenOption', 'showAccessTokenOption',
+    'showCodexSessionImportOption', 'showAgentIdentityOption', 'showCodexPatOption',
+    'showSsoOption', 'showEmailPasswordOption', 'showManualOption', 'initialInputMethod',
+    'platform', 'showProjectId'],
+  data: () => ({ inputMethod: 'manual' }),
+  emits: ['generate-url', 'cookie-auth', 'validate-refresh-token', 'validate-mobile-refresh-token',
+    'validate-session-token', 'import-codex-session', 'import-codex-pat', 'import-sso', 'authorize-password'],
+  template: '<div data-testid="oauth-flow">OAuthFlow</div>',
+})
+
+function mountModal() {
+  return mount(CreateAccountModal, {
+    props: { show: true, proxies: [], groups: [] },
+    global: {
+      stubs: {
+        BaseDialog: BaseDialogStub,
+        OAuthAuthorizationFlow: OAuthAuthorizationFlowStub,
+        ConfirmDialog: true,
+        Select: true,
+        Icon: true,
+        PlatformIcon: true,
+        ProxySelector: true,
+        ProxyAdBanner: true,
+        GroupSelector: defineComponent({
+          name: 'GroupSelector',
+          props: ['modelValue', 'groups', 'platform', 'mixedScheduling'],
+          emits: ['update:modelValue'],
+          template: '<div data-testid="group-selector"></div>',
+        }),
+        ModelWhitelistSelector: defineComponent({
+          name: 'ModelWhitelistSelector',
+          props: ['modelValue', 'platform', 'syncCredentials'],
+          emits: ['update:modelValue', 'upstream-synced'],
+          template: '<div data-testid="model-whitelist"></div>',
+        }),
+        QuotaLimitCard: true,
+        HelpTooltip: true,
+        CnBaseUrlPresets: true,
+        UpstreamGroupSyncButton: true,
+      },
+    },
+  })
+}
+
+async function clickByText(wrapper: ReturnType<typeof mountModal>, text: string) {
+  const btn = wrapper.findAll('button').find(b => b.text().includes(text))
+  if (!btn) throw new Error(`Button with text "${text}" not found. Buttons: ${wrapper.findAll('button').map(b => JSON.stringify(b.text())).join(', ')}`)
+  await btn.trigger('click')
+  await nextTick()
+}
+
+describe('OpenAI 2FA import – step 2 rendering', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    createAccountMock.mockResolvedValue({ id: 1, platform: 'openai', type: 'oauth' })
+    getOpenAITwoFAImportConfigMock.mockResolvedValue({ enabled: true })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('renders the 2FA textarea and start button on step 2', async () => {
+    const wrapper = mountModal()
+
+    // Select OpenAI platform
+    await clickByText(wrapper, 'OpenAI')
+    await flushPromises()
+
+    // Should show 2FA login card; click it
+    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+    await flushPromises()
+
+    // Set account name
+    await wrapper.get('[data-tour="account-form-name"]').setValue('Test 2FA account')
+
+    // Submit step 1 → advances to step 2
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await nextTick()
+    await flushPromises()
+
+    // Step 2 content should be present
+    expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="two-fa-start"]').exists()).toBe(true)
+  })
+
+  it('moves back to the regular OAuth form when OAuth is selected', async () => {
+    const wrapper = mountModal()
+
+    await clickByText(wrapper, 'OpenAI')
+    await flushPromises()
+    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+    await clickByText(wrapper, 'admin.accounts.types.chatgptOauth')
+    await wrapper.get('[data-tour="account-form-name"]').setValue('Test OAuth account')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="oauth-flow"]').exists()).toBe(true)
+  })
+})
