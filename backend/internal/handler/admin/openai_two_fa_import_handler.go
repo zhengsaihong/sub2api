@@ -78,7 +78,7 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 		loginProxyURL = proxy.URL()
 	}
 
-	updateExisting := false
+	updateExisting := true
 	importReq := CodexSessionImportRequest{
 		Notes:                req.Notes,
 		GroupIDs:             req.GroupIDs,
