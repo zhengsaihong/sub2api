@@ -45,7 +45,7 @@
       @submit.prevent="handleSubmit"
       class="space-y-5"
     >
-      <div>
+      <div v-if="!isOpenAITwoFA">
         <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
           <label class="input-label mb-0">{{ t('admin.accounts.accountName') }}</label>
           <UpstreamGroupSyncButton
@@ -4545,7 +4545,6 @@ const twoFAImportPayload = computed(() => {
   const credentialExtras = buildOpenAICodexImportCredentialExtras() ?? undefined
   const extra = buildOpenAICodexImportExtra()
   return {
-    name: form.name,
     notes: form.notes || null,
     proxy_id: form.proxy_id,
     concurrency: form.concurrency,
@@ -4562,7 +4561,6 @@ const twoFAImportPayload = computed(() => {
 
 const handleTwoFAImportCompleted = () => {
   emit('created')
-  handleClose()
 }
 
 // Platform-specific hints for API Key type
@@ -6382,7 +6380,7 @@ const handleVertexServiceAccountDrop = async (event: DragEvent) => {
 const handleSubmit = async () => {
   // For OAuth-based type, handle OAuth flow (goes to step 2)
   if (isOAuthFlow.value) {
-    if (!isGrokSSOInputMethod.value && !form.name.trim()) {
+    if (!isGrokSSOInputMethod.value && !isOpenAITwoFA.value && !form.name.trim()) {
       appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
       return
     }

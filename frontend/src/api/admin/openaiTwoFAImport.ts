@@ -32,7 +32,6 @@ export interface OpenAITwoFABatchSnapshot {
 
 export interface OpenAITwoFAImportStartRequest {
   content: string
-  name: string
   notes?: string | null
   group_ids?: number[]
   proxy_id?: number | null

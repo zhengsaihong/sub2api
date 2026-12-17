@@ -41,23 +41,32 @@
       <li
         v-for="row in rows"
         :key="row.index"
-        class="flex items-center justify-between gap-4 text-sm"
+        class="flex items-start justify-between gap-4 text-sm"
       >
-        <span class="truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
-        <span :class="statusClass(row.status)">
+        <div class="min-w-0">
+          <span class="block truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
+          <p
+            v-if="row.message"
+            class="mt-1 break-words text-xs text-red-600 dark:text-red-400"
+          >
+            {{ row.message }}
+          </p>
+        </div>
+        <span class="shrink-0" :class="statusClass(row.status)">
           {{ t(`admin.accounts.twoFaImport.states.${row.status}`) }}
         </span>
       </li>
     </ul>
 
     <!-- Summary when finished -->
-    <p
-      v-if="batchStatus === 'finished' && rows.length"
-      class="text-sm font-medium"
-      :class="summaryClass"
-    >
-      {{ t('admin.accounts.twoFaImport.summary', summaryParams) }}
-    </p>
+    <div v-if="batchStatus === 'finished' && rows.length" role="status">
+      <p class="text-sm font-medium" :class="summaryClass">
+        {{ t('admin.accounts.twoFaImport.summary', summaryParams) }}
+      </p>
+      <p v-if="summaryParams.failed > 0" class="mt-1 text-xs text-red-600 dark:text-red-400">
+        {{ t('admin.accounts.twoFaImport.failureHint') }}
+      </p>
+    </div>
 
     <!-- Action buttons -->
     <div class="flex gap-3">
@@ -75,7 +84,7 @@
         {{ t('admin.accounts.twoFaImport.stop') }}
       </button>
       <button v-if="!busy && rows.length" type="button" class="btn btn-secondary" @click="reset">
-        {{ t('admin.accounts.twoFaImport.reset') }}
+        {{ t('admin.accounts.twoFaImport.importAnother') }}
       </button>
     </div>
   </div>

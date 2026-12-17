@@ -233,16 +233,17 @@ export default {
         start: 'Start Batch Import',
         retry: 'Retry Batch Import',
         stop: 'Stop Watching',
-        reset: 'Reset',
+        importAnother: 'Import Another Batch',
         invalidBatch: 'Invalid input: each line must be email----password----TOTP secret',
         startFailed: 'Failed to start batch import',
         endpointNotConfigured: 'The 2FA login endpoint is not configured on the server. Set OPENAI_TWO_FA_LOGIN_ENDPOINT and restart.',
         summary: '{done} imported, {skipped} skipped, {failed} failed',
+        failureHint: 'Some accounts were not imported. Check the failure reason above, then use “Import Another Batch” to try again.',
         states: {
           waiting: 'Waiting',
           logging_in: 'Logging in',
           importing: 'Importing',
-          done: 'Done',
+          done: 'Imported',
           skipped: 'Skipped (already exists)',
           failed: 'Failed'
         }

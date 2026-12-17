@@ -28,7 +28,6 @@ func NewOpenAITwoFAImportHandler(
 // configuration, but takes raw email----password----totp lines in Content.
 type OpenAITwoFAImportStartRequest struct {
 	Content              string         `json:"content"`
-	Name                 string         `json:"name"`
 	Notes                *string        `json:"notes"`
 	GroupIDs             []int64        `json:"group_ids"`
 	ProxyID              *int64         `json:"proxy_id"`
@@ -59,10 +58,6 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 		response.BadRequest(c, "2FA login endpoint not configured (OPENAI_TWO_FA_LOGIN_ENDPOINT)")
 		return
 	}
-	if req.Name == "" {
-		response.BadRequest(c, "account name required")
-		return
-	}
 
 	entries, err := service.ParseOpenAITwoFALines(req.Content)
 	if err != nil {
@@ -82,7 +77,6 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 
 	updateExisting := false
 	importReq := CodexSessionImportRequest{
-		Name:                 req.Name,
 		Notes:                req.Notes,
 		GroupIDs:             req.GroupIDs,
 		ProxyID:              req.ProxyID,
@@ -130,7 +124,9 @@ func (h *OpenAITwoFAImportHandler) Config(c *gin.Context) {
 func buildOpenAITwoFAImporter(account *AccountHandler, req CodexSessionImportRequest) service.OpenAITwoFAImporter {
 	return func(ctx context.Context, index int, email string, credential map[string]any) (int64, string, error) {
 		entries := []codexImportEntry{{Index: index, Value: credential}}
-		result, err := account.importCodexSessions(ctx, req, entries)
+		entryReq := req
+		entryReq.Name = email
+		result, err := account.importCodexSessions(ctx, entryReq, entries)
 		if err != nil {
 			return 0, "failed", err
 		}

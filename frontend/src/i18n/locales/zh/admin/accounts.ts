@@ -462,16 +462,17 @@ export default {
         start: '开始批量导入',
         retry: '重试批量导入',
         stop: '停止刷新',
-        reset: '重置',
+        importAnother: '导入另一批',
         invalidBatch: '输入无效：每行格式必须为 email----password----TOTP 密钥',
         startFailed: '批量导入启动失败',
         endpointNotConfigured: '服务器未配置 2FA 登录端点，请设置 OPENAI_TWO_FA_LOGIN_ENDPOINT 后重启。',
-        summary: '成功 {done} 个，跳过 {skipped} 个，失败 {failed} 个',
+        summary: '已导入 {done} 个，跳过 {skipped} 个，失败 {failed} 个',
+        failureHint: '有账号未导入，请查看上方失败原因，修正后点击“导入另一批”重试。',
         states: {
           waiting: '等待中',
           logging_in: '登录中',
           importing: '导入中',
-          done: '已完成',
+          done: '已导入',
           skipped: '已跳过（账号已存在）',
           failed: '失败'
         }

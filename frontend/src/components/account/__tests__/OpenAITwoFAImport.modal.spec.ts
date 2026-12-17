@@ -2,9 +2,21 @@ import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { createAccountMock, getOpenAITwoFAImportConfigMock } = vi.hoisted(() => ({
+const {
+  createAccountMock,
+  getOpenAITwoFAImportConfigMock,
+  startOpenAITwoFAImportMock,
+  getOpenAITwoFAImportStatusMock,
+} = vi.hoisted(() => ({
   createAccountMock: vi.fn(),
   getOpenAITwoFAImportConfigMock: vi.fn().mockResolvedValue({ enabled: true }),
+  startOpenAITwoFAImportMock: vi.fn().mockResolvedValue({ id: 'batch-1' }),
+  getOpenAITwoFAImportStatusMock: vi.fn().mockResolvedValue({
+    id: 'batch-1',
+    status: 'running',
+    tasks: [],
+    created_at: '',
+  }),
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -50,8 +62,8 @@ vi.mock('@/api/admin/openaiTwoFAImport', async () => {
   return {
     ...actual,
     getOpenAITwoFAImportConfig: getOpenAITwoFAImportConfigMock,
-    startOpenAITwoFAImport: vi.fn().mockResolvedValue({ id: 'batch-1' }),
-    getOpenAITwoFAImportStatus: vi.fn().mockResolvedValue({ id: 'batch-1', status: 'running', tasks: [], created_at: '' }),
+    startOpenAITwoFAImport: startOpenAITwoFAImportMock,
+    getOpenAITwoFAImportStatus: getOpenAITwoFAImportStatusMock,
   }
 })
 
@@ -131,10 +143,17 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     vi.useFakeTimers()
     createAccountMock.mockResolvedValue({ id: 1, platform: 'openai', type: 'oauth' })
     getOpenAITwoFAImportConfigMock.mockResolvedValue({ enabled: true })
+    startOpenAITwoFAImportMock.mockResolvedValue({ id: 'batch-1' })
+    getOpenAITwoFAImportStatusMock.mockResolvedValue({
+      id: 'batch-1',
+      status: 'running',
+      tasks: [],
+      created_at: '',
+    })
   })
   afterEach(() => vi.useRealTimers())
 
-  it('renders the 2FA textarea and start button on step 2', async () => {
+  it('allows 2FA without an account name and keeps the result visible', async () => {
     const wrapper = mountModal()
 
     // Select OpenAI platform
@@ -145,8 +164,7 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
     await flushPromises()
 
-    // Set account name
-    await wrapper.get('[data-tour="account-form-name"]').setValue('Test 2FA account')
+    expect(wrapper.find('[data-tour="account-form-name"]').exists()).toBe(false)
 
     // Submit step 1 → advances to step 2
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
@@ -156,6 +174,30 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     // Step 2 content should be present
     expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="two-fa-start"]').exists()).toBe(true)
+
+    await wrapper.get('#two-fa-credentials').setValue(
+      'test-only@example.invalid----test-password----TESTSECRET'
+    )
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(1)
+    expect(startOpenAITwoFAImportMock.mock.calls[0][0]).not.toHaveProperty('name')
+
+    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
+      id: 'batch-1',
+      status: 'finished',
+      created_at: '',
+      tasks: [{ index: 0, email: 'test-only@example.invalid', status: 'done' }],
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+
+    expect(wrapper.emitted('created')).toHaveLength(1)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.summary')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.importAnother')
+    expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(false)
   })
 
   it('moves back to the regular OAuth form when OAuth is selected', async () => {
