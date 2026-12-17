@@ -2,10 +2,16 @@
 
 为 Sub2API 后端的「OpenAI 2FA 登录导入」功能提供独立的登录服务。后端通过
 `OPENAI_TWO_FA_LOGIN_ENDPOINT` 指向本服务；本服务使用账号邮箱 + 密码 + TOTP 密钥，
-在服务端完成标准 Codex OAuth 登录，并把获得的
+调用原项目配置的首次登录服务完成标准 Codex OAuth 登录，并把获得的
 `access_token` / `refresh_token` / `id_token` 以 NDJSON 流式协议返回给后端，
 由后端复用既有 OAuth 导入管道创建账号。后端会核验 ID Token 的邮箱和 OAuth
 客户端，不匹配时不会导入或显示成功。凭据只在内存中流转，不落盘、不写日志。
+
+首次登录默认请求 `https://session.ameng2027.xyz/api/v1/relogin`，请求携带原项目
+要求的 `X-Session-Studio-Relogin: 1` 和每次随机的 `X-Session-Studio-Client`。
+登录邮箱、密码和 TOTP 会发送给该服务；它是第三方服务，只有在确认信任它或配置
+自有兼容服务后才应启用此功能。原项目首次远程授权不使用账号代理，账号代理用于
+导入后的上游访问。
 
 ## 协议
 
@@ -69,6 +75,7 @@ docker run -d --name openai-login-worker \
 | `TOSUB2_ROOT` | toSub2 检出目录，镜像内固定为 `/build/tosub2` |
 | `NODE_EXECUTABLE` | Node 可执行文件，默认 `node` |
 | `OPENAI_TWO_FA_LOGIN_WORKER_TOKEN` | 可选 Bearer Token；设置后请求必须带 `Authorization: Bearer <token>` |
+| `OPENAI_TWO_FA_INITIAL_LOGIN_ENDPOINT` | 首次登录服务，默认 `https://session.ameng2027.xyz/api/v1/relogin` |
 
 健康检查使用 `GET /health`，正常时返回 `200` 和 `{"status":"ok"}`。
 
@@ -87,14 +94,13 @@ OPENAI_TWO_FA_LOGIN_TOKEN=<与 worker 的 OPENAI_TWO_FA_LOGIN_WORKER_TOKEN 相�
 之后在管理后台「添加账号 → OpenAI」会出现第三张卡片「2FA 登录导入」，按行输入
 `邮箱----密码----TOTP密钥` 即可批量导入。
 
-表单中选择的账号代理也会传给 worker 用于实际登录，而不是只在账号导入后生效。
-所选代理不存在、未启用或已过期时，批次会在启动前直接报错，不会静默改为直连。
+表单中选择的账号代理用于导入后的账号访问；首次远程授权由首次登录服务执行。
 
 ## 目录内容
 
 | 文件 | 来源/作用 |
 | --- | --- |
-| `server.py` | 本仓库新增：NDJSON 协议 HTTP 服务 |
+| `server.py` | 本仓库新增：受保护的 NDJSON 适配服务，按原项目协议调用首次登录服务 |
 | `openai_oauth_reauth_worker.py` | 移植自 ranxi/sub2api：`process_password_claim` 登录引擎 |
 | `openai_excel_oauth_adapter.py` | 原项目保留的隔离 Excel PKCE 实验适配器；首次登录不使用 |
 | `openai_excel_password_flow.mjs` | 原项目保留的隔离 Excel 登录流程；首次登录不使用 |
@@ -104,7 +110,7 @@ OPENAI_TWO_FA_LOGIN_TOKEN=<与 worker 的 OPENAI_TWO_FA_LOGIN_WORKER_TOKEN 相�
 
 ## 注意事项
 
-- 登录协议对网页结构敏感；OpenAI 改版后可能需要更新固定的 toSub2 commit。
+- 首次登录由外部服务执行；本项目固定 toSub2 运行时只保留给原项目的本地重登能力。
 - worker 与 Sub2API 后端的单次登录上限均为 25 分钟；超时可检查代理或风控阶段标签。
 - 镜像内 Node 为按架构下载的官方二进制；默认构建 amd64。arm64 需带
   `--platform linux/arm64` 并确认构建参数 `TARGETARCH=arm64`。

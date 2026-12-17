@@ -48,6 +48,10 @@ TOSUB2_ROOT = Path(os.getenv("TOSUB2_ROOT", "/build/tosub2")).resolve()
 BEARER_TOKEN = (os.getenv("OPENAI_TWO_FA_LOGIN_WORKER_TOKEN") or os.getenv("LOGIN_WORKER_TOKEN") or "").strip()
 MAX_BODY_BYTES = 64 * 1024
 CODEX_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+INITIAL_LOGIN_ENDPOINT = os.getenv(
+    "OPENAI_TWO_FA_INITIAL_LOGIN_ENDPOINT",
+    "https://session.ameng2027.xyz/api/v1/relogin",
+).strip()
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 LOGGER = logging.getLogger("openai_login_worker")
@@ -117,19 +121,22 @@ def _credential_payload(credentials: dict, extra: dict, email: str) -> dict | No
     }
 
 
-def _build_claim(task_id: int, email: str, password: str, mfa_secret: str, proxy_url: str) -> dict:
+def _build_claim(task_id: int, email: str, password: str, mfa_secret: str) -> dict:
     claim = {
         "task_id": task_id,
         "account_id": task_id,
         "oauth_profile": "codex",
-        "engine": "local_worker",
+        "engine": "session_studio",
         "credential_mode": "password_totp",
         "login_email": email,
         "password": password,
         "totp_secret": mfa_secret,
+        "relogin_endpoint": INITIAL_LOGIN_ENDPOINT,
+        "relogin_headers": {
+            "X-Session-Studio-Relogin": "1",
+            "X-Session-Studio-Client": "{{uuid}}",
+        },
     }
-    if proxy_url:
-        claim["proxy_url"] = proxy_url
     return claim
 
 
@@ -237,7 +244,7 @@ class LoginHandler(BaseHTTPRequestHandler):
 
         task_id = _issue_task_id()
         api = StreamingAPI(emit)
-        claim = _build_claim(task_id, email, password, mfa_secret, proxy_url)
+        claim = _build_claim(task_id, email, password, mfa_secret)
 
         try:
             worker.process_password_claim(api, claim)

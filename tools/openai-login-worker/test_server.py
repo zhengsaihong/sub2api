@@ -31,10 +31,14 @@ class CredentialPayloadTest(unittest.TestCase):
             "client_id": server.CODEX_CLIENT_ID,
         }
 
-    def test_initial_login_uses_standard_codex_profile(self) -> None:
-        claim = server._build_claim(7, self.email, "password", "totp", "")
+    def test_initial_login_uses_original_session_studio_protocol(self) -> None:
+        claim = server._build_claim(7, self.email, "password", "totp")
         self.assertEqual(claim["oauth_profile"], "codex")
-        self.assertEqual(claim["engine"], "local_worker")
+        self.assertEqual(claim["engine"], "session_studio")
+        self.assertEqual(claim["relogin_endpoint"], server.INITIAL_LOGIN_ENDPOINT)
+        self.assertEqual(claim["relogin_headers"]["X-Session-Studio-Relogin"], "1")
+        self.assertEqual(claim["relogin_headers"]["X-Session-Studio-Client"], "{{uuid}}")
+        self.assertNotIn("proxy_url", claim)
 
     def test_projects_codex_identity_and_tokens(self) -> None:
         payload = server._credential_payload(self.credentials, self.extra, self.email)
