@@ -83,12 +83,13 @@ func ParseOpenAITwoFALines(content string) ([]OpenAITwoFAEntry, error) {
 type OpenAITwoFATaskStatus string
 
 const (
-	TwoFAStatusWaiting   OpenAITwoFATaskStatus = "waiting"
-	TwoFAStatusLoggingIn OpenAITwoFATaskStatus = "logging_in"
-	TwoFAStatusImporting OpenAITwoFATaskStatus = "importing"
-	TwoFAStatusDone      OpenAITwoFATaskStatus = "done"
-	TwoFAStatusSkipped   OpenAITwoFATaskStatus = "skipped"
-	TwoFAStatusFailed    OpenAITwoFATaskStatus = "failed"
+	TwoFAStatusWaiting      OpenAITwoFATaskStatus = "waiting"
+	TwoFAStatusLoggingIn    OpenAITwoFATaskStatus = "logging_in"
+	TwoFAStatusImporting    OpenAITwoFATaskStatus = "importing"
+	TwoFAStatusDone         OpenAITwoFATaskStatus = "done"
+	TwoFAStatusSkipped      OpenAITwoFATaskStatus = "skipped"
+	TwoFAStatusFailed       OpenAITwoFATaskStatus = "failed"
+	TwoFAStatusImportFailed OpenAITwoFATaskStatus = "import_failed"
 )
 
 // OpenAITwoFAImporter is a callback supplied by the handler to persist a credential

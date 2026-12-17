@@ -1,5 +1,9 @@
 <template>
   <div class="space-y-4">
+    <p class="input-hint">
+      {{ t('admin.accounts.twoFaImport.hint') }}
+    </p>
+
     <!-- Endpoint not configured warning -->
     <div
       v-if="endpointMissing"
@@ -40,50 +44,54 @@
     <ul v-if="rows.length" class="space-y-2" aria-live="polite">
       <li
         v-for="row in rows"
-        :key="row.index"
-        class="flex items-start justify-between gap-4 text-sm"
+        :key="row.email"
+        class="flex items-center justify-between gap-4 text-sm"
       >
-        <div class="min-w-0">
-          <span class="block truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
-          <p
-            v-if="row.message"
-            class="mt-1 break-words text-xs text-red-600 dark:text-red-400"
-          >
-            {{ row.message }}
-          </p>
-        </div>
+        <span class="min-w-0 truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
         <span class="shrink-0" :class="statusClass(row.status)">
           {{ t(`admin.accounts.twoFaImport.states.${row.status}`) }}
         </span>
       </li>
     </ul>
 
-    <!-- Summary when finished -->
-    <div v-if="batchStatus === 'finished' && rows.length" role="status">
-      <p class="text-sm font-medium" :class="summaryClass">
-        {{ t('admin.accounts.twoFaImport.summary', summaryParams) }}
-      </p>
-      <p v-if="summaryParams.failed > 0" class="mt-1 text-xs text-red-600 dark:text-red-400">
-        {{ t('admin.accounts.twoFaImport.failureHint') }}
-      </p>
-    </div>
-
     <!-- Action buttons -->
     <div class="flex gap-3">
       <button
-        v-if="!busy && !allFinished"
+        v-if="!busy && !rows.length"
         type="button"
         class="btn btn-primary"
-        :disabled="endpointMissing || (raw.trim() === '' && !rows.length)"
+        :disabled="endpointMissing || raw.trim() === ''"
         data-testid="two-fa-start"
         @click="run"
       >
-        {{ t(rows.length ? 'admin.accounts.twoFaImport.retry' : 'admin.accounts.twoFaImport.start') }}
+        {{ t('admin.accounts.twoFaImport.start') }}
+      </button>
+      <button
+        v-if="!busy && hasRetryable && batchStatus === 'finished'"
+        type="button"
+        class="btn btn-primary"
+        data-testid="two-fa-retry"
+        @click="retryFailed"
+      >
+        {{ t('admin.accounts.twoFaImport.retry') }}
       </button>
       <button v-if="busy" type="button" class="btn btn-secondary" @click="stopPolling">
         {{ t('admin.accounts.twoFaImport.stop') }}
       </button>
-      <button v-if="!busy && rows.length" type="button" class="btn btn-secondary" @click="reset">
+      <button
+        v-if="!busy && batchStatus === 'running' && batchId"
+        type="button"
+        class="btn btn-secondary"
+        @click="resumePolling"
+      >
+        {{ t('admin.accounts.twoFaImport.resume') }}
+      </button>
+      <button
+        v-if="!busy && batchStatus === 'finished' && rows.length"
+        type="button"
+        class="btn btn-secondary"
+        @click="reset"
+      >
         {{ t('admin.accounts.twoFaImport.importAnother') }}
       </button>
     </div>
@@ -119,6 +127,7 @@ const { t } = useI18n()
 
 const raw = ref('')
 const rows = ref<Row[]>([])
+const submittedRaw = ref('')
 const parseError = ref('')
 const busy = ref(false)
 const batchId = ref<string | null>(null)
@@ -147,18 +156,8 @@ const preview = computed(() => {
 
 watch(raw, () => { parseError.value = '' })
 
-const allFinished = computed(
-  () => batchStatus.value === 'finished'
-)
-
-const summaryParams = computed(() => ({
-  done: rows.value.filter(r => r.status === 'done').length,
-  skipped: rows.value.filter(r => r.status === 'skipped').length,
-  failed: rows.value.filter(r => r.status === 'failed').length,
-}))
-
-const summaryClass = computed(() =>
-  summaryParams.value.failed > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'
+const hasRetryable = computed(() =>
+  rows.value.some(r => r.status === 'failed' || r.status === 'import_failed')
 )
 
 function statusClass(status: OpenAITwoFATaskStatus) {
@@ -167,28 +166,71 @@ function statusClass(status: OpenAITwoFATaskStatus) {
     'text-blue-600 dark:text-blue-400': status === 'logging_in' || status === 'importing',
     'text-green-600 dark:text-green-400': status === 'done',
     'text-amber-600 dark:text-amber-400': status === 'skipped',
-    'text-red-600 dark:text-red-400': status === 'failed',
+    'text-red-600 dark:text-red-400': status === 'failed' || status === 'import_failed',
   }
 }
 
 async function run() {
   if (busy.value || endpointMissing.value) return
   parseError.value = ''
-
-  if (!rows.value.length) {
-    try {
-      parseOpenAITwoFAText(raw.value)
-    } catch (e: unknown) {
-      parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.invalidBatch')
-      return
-    }
+  let parsed: Array<{ email: string }>
+  try {
+    parsed = parseOpenAITwoFAText(raw.value)
+  } catch (e: unknown) {
+    parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.invalidBatch')
+    return
   }
 
   setBusy(true)
   try {
-    const startRes = await startOpenAITwoFAImport({ ...props.config, content: raw.value })
+    const enteredRaw = raw.value
+    const startRes = await startOpenAITwoFAImport({ ...props.config, content: enteredRaw })
     batchId.value = startRes.id
+    submittedRaw.value = enteredRaw
+    rows.value = parsed.map((entry, index) => ({
+      index,
+      email: entry.email,
+      status: 'waiting',
+    }))
+    batchStatus.value = 'running'
     raw.value = ''
+    schedulePoll()
+  } catch (e: unknown) {
+    parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.startFailed')
+    setBusy(false)
+  }
+}
+
+async function retryFailed() {
+  if (busy.value || endpointMissing.value || !hasRetryable.value) return
+  const failed = new Set(
+    rows.value
+      .filter(row => row.status === 'failed' || row.status === 'import_failed')
+      .map(row => row.email)
+  )
+  const content = submittedRaw.value
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .filter(line => {
+      const separator = line.includes('----') ? '----' : ','
+      return failed.has(line.split(separator)[0].trim().toLowerCase())
+    })
+    .join('\n')
+  if (!content) return
+
+  setBusy(true)
+  parseError.value = ''
+  try {
+    const startRes = await startOpenAITwoFAImport({ ...props.config, content })
+    batchId.value = startRes.id
+    for (const row of rows.value) {
+      if (failed.has(row.email)) {
+        row.status = 'waiting'
+        row.message = undefined
+      }
+    }
+    batchStatus.value = 'running'
     schedulePoll()
   } catch (e: unknown) {
     parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.startFailed')
@@ -202,12 +244,24 @@ function schedulePoll() {
     if (!batchId.value || disposed) return
     try {
       const snap = await getOpenAITwoFAImportStatus(batchId.value)
-      rows.value = snap.tasks
+      const updates = new Map(snap.tasks.map(task => [task.email, task]))
+      rows.value = rows.value.map(row => {
+        const update = updates.get(row.email)
+        return update
+          ? {
+              ...row,
+              status: update.status,
+              message: update.message,
+              account_id: update.account_id,
+            }
+          : row
+      })
       batchStatus.value = snap.status
       if (snap.status !== 'finished') {
         schedulePoll()
       } else {
         setBusy(false)
+        if (!hasRetryable.value) submittedRaw.value = ''
         emit('completed', snap)
       }
     } catch {
@@ -222,10 +276,17 @@ function stopPolling() {
   setBusy(false)
 }
 
+function resumePolling() {
+  if (busy.value || !batchId.value || batchStatus.value !== 'running') return
+  setBusy(true)
+  schedulePoll()
+}
+
 function reset() {
   stopPolling()
   rows.value = []
   raw.value = ''
+  submittedRaw.value = ''
   parseError.value = ''
   batchId.value = null
   batchStatus.value = null
@@ -239,5 +300,6 @@ function setBusy(val: boolean) {
 onBeforeUnmount(() => {
   disposed = true
   stopPolling()
+  submittedRaw.value = ''
 })
 </script>

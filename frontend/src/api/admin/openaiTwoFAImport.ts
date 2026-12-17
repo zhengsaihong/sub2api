@@ -14,6 +14,7 @@ export type OpenAITwoFATaskStatus =
   | 'done'
   | 'skipped'
   | 'failed'
+  | 'import_failed'
 
 export interface OpenAITwoFATaskSnapshot {
   index: number

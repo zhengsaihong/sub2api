@@ -195,9 +195,48 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
 
     expect(wrapper.emitted('created')).toHaveLength(1)
     expect(wrapper.emitted('close')).toBeUndefined()
-    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.summary')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.done')
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.importAnother')
     expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(false)
+  })
+
+  it('keeps failed records in memory and retries only incomplete entries', async () => {
+    const wrapper = mountModal()
+    await clickByText(wrapper, 'OpenAI')
+    await flushPromises()
+    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    const failedLine = 'failed@example.invalid----failed-password----FAILEDSECRET'
+    const doneLine = 'done@example.invalid----done-password----DONESECRET'
+    await wrapper.get('#two-fa-credentials').setValue(`${failedLine}\n${doneLine}`)
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
+      id: 'batch-1',
+      status: 'finished',
+      created_at: '',
+      tasks: [
+        { index: 0, email: 'failed@example.invalid', status: 'failed', message: 'login_failed' },
+        { index: 1, email: 'done@example.invalid', status: 'done' },
+      ],
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+
+    expect(wrapper.emitted('close')).toBeUndefined()
+    expect(wrapper.find('[data-testid="two-fa-retry"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.retry')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.failed')
+
+    startOpenAITwoFAImportMock.mockClear()
+    await wrapper.get('[data-testid="two-fa-retry"]').trigger('click')
+    await flushPromises()
+
+    expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(1)
+    expect(startOpenAITwoFAImportMock.mock.calls[0][0].content).toBe(failedLine)
   })
 
   it('moves back to the regular OAuth form when OAuth is selected', async () => {

@@ -458,23 +458,23 @@ export default {
       twoFaImport: {
         title: '账号凭据（email----password----TOTP 密钥，每行一条）',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
-        hint: '每行通过自动登录创建一个 OpenAI OAuth 账号；已存在相同身份的账号会被跳过。',
-        start: '开始批量导入',
-        retry: '重试批量导入',
+        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔），最多 100 条，同时最多处理 3 个账号。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
+        start: '登录并导入',
+        retry: '继续未完成的记录',
         stop: '停止刷新',
+        resume: '继续查看',
         importAnother: '导入另一批',
         invalidBatch: '输入无效：每行格式必须为 email----password----TOTP 密钥',
         startFailed: '批量导入启动失败',
         endpointNotConfigured: '服务器未配置 2FA 登录端点，请设置 OPENAI_TWO_FA_LOGIN_ENDPOINT 后重启。',
-        summary: '已导入 {done} 个，跳过 {skipped} 个，失败 {failed} 个',
-        failureHint: '有账号未导入，请查看上方失败原因，修正后点击“导入另一批”重试。',
         states: {
           waiting: '等待中',
           logging_in: '登录中',
           importing: '导入中',
           done: '已导入',
           skipped: '已跳过（账号已存在）',
-          failed: '失败'
+          failed: '登录未完成，可重试；请检查凭据与首次登录服务',
+          import_failed: '登录完成，但账号导入失败；请检查账号设置后重试'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',

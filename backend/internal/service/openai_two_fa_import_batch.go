@@ -251,7 +251,7 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 	setStatus(TwoFAStatusImporting, "")
 	accountID, action, err := importer(ctx, task.Index, entry.Email, credential)
 	if err != nil {
-		setStatus(TwoFAStatusFailed, sanitizeTwoFALoginError(err))
+		setStatus(TwoFAStatusImportFailed, sanitizeTwoFALoginError(err))
 		return
 	}
 	switch action {
@@ -264,7 +264,7 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 	case "skipped":
 		setStatus(TwoFAStatusSkipped, "")
 	default:
-		setStatus(TwoFAStatusFailed, "import_failed")
+		setStatus(TwoFAStatusImportFailed, "import_failed")
 	}
 }
 

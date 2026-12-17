@@ -229,23 +229,23 @@ export default {
       twoFaImport: {
         title: 'Account credentials (email----password----TOTP secret, one per line)',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
-        hint: 'Each line creates one OpenAI OAuth account via an automatic login. Existing accounts with the same identity are skipped.',
-        start: 'Start Batch Import',
-        retry: 'Retry Batch Import',
+        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported), up to 100 entries and 3 concurrent logins. Failed records can be retried in this dialog; credentials kept for retry are cleared when the dialog closes.',
+        start: 'Login and Import',
+        retry: 'Continue Incomplete Records',
         stop: 'Stop Watching',
+        resume: 'Resume Progress',
         importAnother: 'Import Another Batch',
         invalidBatch: 'Invalid input: each line must be email----password----TOTP secret',
         startFailed: 'Failed to start batch import',
         endpointNotConfigured: 'The 2FA login endpoint is not configured on the server. Set OPENAI_TWO_FA_LOGIN_ENDPOINT and restart.',
-        summary: '{done} imported, {skipped} skipped, {failed} failed',
-        failureHint: 'Some accounts were not imported. Check the failure reason above, then use “Import Another Batch” to try again.',
         states: {
           waiting: 'Waiting',
           logging_in: 'Logging in',
           importing: 'Importing',
           done: 'Imported',
           skipped: 'Skipped (already exists)',
-          failed: 'Failed'
+          failed: 'Login incomplete; retry and check credentials and the login service',
+          import_failed: 'Login completed, but account import failed; check account settings and retry'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',
