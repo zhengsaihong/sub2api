@@ -3,6 +3,7 @@ package routes
 import (
 	"net/http"
 
+	"github.com/Wei-Shaw/sub2api/internal/web"
 	"github.com/gin-gonic/gin"
 )
 
@@ -17,6 +18,9 @@ func RegisterCommonRoutes(r *gin.Engine) {
 	r.POST("/api/event_logging/batch", func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
+
+	r.GET("/setup.html", web.ServeCodexSetup)
+	r.HEAD("/setup.html", web.ServeCodexSetup)
 
 	// Setup status endpoint (always returns needs_setup: false in normal mode)
 	// This is used by the frontend to detect when the service has restarted after setup

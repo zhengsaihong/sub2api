@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+lShyok1Z6ieb7Hyt0CEPQgmC+32445iaVq8W01JKzA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Codex 配置助手 · Windows</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#162a46;background:#f4f7fc;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;display:grid;min-height:100vh;place-items:center;padding:32px 18px}
+main{width:min(960px,100%)}
+header,footer,.line,.entry,.brand,button:not([hidden]){display:flex;align-items:center}
+header,footer,.line{justify-content:space-between;gap:12px}
+.brand{gap:12px;font-size:21px;font-weight:700}
+header{margin:0 3px 25px}
+footer{margin:18px 4px 0;font-size:13px;color:#536685;flex-wrap:wrap}
+small{font-size:13px;color:#577090}
+article{display:grid;grid-template-columns:43% 57%;background:white;border-radius:24px;border:1px solid #dae3ef;overflow:hidden;box-shadow:0 15px 45px #1d45800c}
+aside{background:linear-gradient(150deg,#f0f6ff,#deebff);padding:32px 30px}
+.art{display:block;width:100%;height:165px;margin:0 auto 20px}
+h1,h2{font-size:24px;line-height:1.4;letter-spacing:-.5px;margin:0 0 10px}
+h2{font-size:20px}
+p{margin:0;color:#516581;font-size:14px}
+ol{padding-left:22px;margin:14px 0 8px;color:#334f72;font-size:14px}
+li{margin:8px 0;padding-left:2px}
+li::marker{color:#2658bf;font-weight:700}
+.line{flex-wrap:wrap;margin:18px 0;padding:13px 14px 9px;border-radius:12px;background:#ffffffc9;border:1px solid #cfdef6;gap:5px}
+code{font-size:13px;letter-spacing:-.35px;user-select:all;word-break:break-all}
+button,input{font:inherit}
+button{cursor:pointer;font-size:14px;font-weight:600;justify-content:center;gap:9px;color:#2155c6;background:none;border:none;padding:4px 0}
+button:disabled{cursor:default;opacity:.55}
+button:enabled:hover{color:#0a3594}
+button:focus-visible,summary:focus-visible{outline:3px solid #7ea6ff}
+section{padding:38px 42px 28px}
+fieldset{padding:0;min-width:0;border:0;margin:0}
+label{display:block;font-weight:600;margin:19px 0 6px;font-size:14px}
+input{color:#132c4d;padding:0 14px;width:100%;height:45px;background:transparent;min-width:0;outline:0;border:0}
+.entry,.wide{border-radius:10px;border:1px solid #ccd7e7}
+.entry:focus-within{border-color:#275fe6;box-shadow:0 0 0 3px #2963ec16}
+.entry button{flex:none;padding:10px 15px;font-size:13px}
+.wide{width:100%;min-height:46px;margin-top:20px;background:#f7faff;border-color:#b7ceef}
+#save{margin-top:12px;border:0;background:#225ada;color:white;font-size:16px}
+#save:enabled:hover{background:#174ac0}
+#status{font-size:13px;margin-top:15px;color:#226152;min-height:1.65em}
+#status.error{color:#aa342b}
+summary{cursor:pointer;color:#295492;font-size:13px}
+details p{margin-top:8px;font-size:13px}
+.safe{display:flex;align-items:center;gap:6px;color:#196a5d;font-size:13px}
+@media(max-width:800px){main{max-width:520px}article{grid-template-columns:100%}.art{display:none}aside,section{padding:24px}header{flex-wrap:wrap}.brand{font-size:18px}body{padding:18px 12px}h1{font-size:21px}header{margin-bottom:16px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#235de2"/><path d="m10 13 7 7-7 7m11 0h9" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Codex 配置助手</div>
+<span class="safe"><svg width="17" height="19" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2 2 5v6q0 6 8 9 8-3 8-9V5Z"/><path d="m6 10 3 3 5-5"/></svg>本地处理，不上传密钥</span>
+</header>
+<article>
+<aside>
+<svg class="art" viewBox="0 0 310 177" aria-hidden="true">
+<defs>
+<linearGradient id="front" x2="0.3" y2="1"><stop stop-color="#72adff"/><stop offset="1" stop-color="#336de2"/></linearGradient>
+<linearGradient id="paper" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#cfddff"/></linearGradient>
+</defs>
+<ellipse cx="157" cy="151" rx="111" ry="13" fill="#bed5ff" opacity=".58"/>
+<path d="M30 115h247m-231 21h226M40 80h228" stroke="#adccff" stroke-dasharray="3 6"/>
+<g transform="rotate(-6 150 90)">
+<path d="M75 133V45q0-10 10-10h44l14 14h73q10 0 10 10v74Z" fill="#1a51c2"/>
+<rect x="89" y="31" width="115" height="94" rx="8" fill="#aacafc" transform="rotate(-5 140 65)"/>
+<g transform="rotate(12 150 85)">
+<rect x="109" y="14" width="106" height="114" rx="9" fill="url(#paper)" stroke="#bdd5fc"/>
+<path d="M126 35h28m-28 12h70m-70 12h51" stroke-width="5" stroke-linecap="round" stroke="#a0bdf8"/><path d="M126 35h28" stroke-width="5" stroke-linecap="round" stroke="#417be4"/>
+</g>
+<path d="M73 139 61 78q-2-10 10-10h57l14 12h83q10 0 9 10l-5 49q-1 10-12 10H85q-10 0-12-10Z" fill="url(#front)" stroke="#84b6ff" stroke-width="2"/>
+<path d="m133 101-10 10 10 10m29-20 10 10-10 10m-11-24-8 28" stroke="white" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<circle cx="224" cy="124" r="24" fill="#128970" stroke="#edf6ff" stroke-width="5"/>
+<path d="m214 124 7 7 13-14" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M40 37v18m-9-9h18m212 21v12m-6-6h12" stroke="#79aafa" stroke-width="3" stroke-linecap="round"/>
+</svg>
+<h2>找到 Windows 配置文件</h2>
+<ol>
+<li>完全退出 Codex，复制下方路径。</li>
+<li>点击「选择 config.toml」，将路径粘贴到弹窗底部的「文件名」栏。</li>
+<li>点击「打开」，再回到页面保存配置。</li>
+</ol>
+<div class="line"><code id="path">%USERPROFILE%\.codex\config.toml</code><button id="copy">复制路径</button></div>
+<details><summary>提示找不到文件？</summary><p>先启动一次 Codex，在设置中打开 config.toml，保存后退出。若更改过配置目录，请选择实际使用的文件。</p></details>
+</aside>
+<section>
+<h1>接入 Sub2API</h1>
+<p>核对服务商域名后再填密钥。保存后，Codex 会向该地址发送密钥和对话请求。</p>
+<fieldset id="inputs">
+<label for="url">接口地址</label>
+<div class="entry"><input type="url" id="url" spellcheck="false" placeholder="https://api.example.com/v1" autocomplete="off"></div>
+<label for="key">API Key</label>
+<div class="entry"><input id="key" type="password" placeholder="粘贴服务商发给你的密钥" autocomplete="off" spellcheck="false"><button id="eye">显示</button></div>
+<button class="wide" id="pick">选择 config.toml</button>
+<button class="wide" id="save" disabled>保存配置</button>
+</fieldset>
+<p id="status" role="status">默认模型为 gpt-6.1-sol，仅修改所选文件。</p>
+<button id="undo" hidden>撤销本次保存</button>
+<noscript>请启用 JavaScript 后再使用本工具。</noscript>
+</section>
+</article>
+<footer><span>密钥会明文写入配置文件，请勿转发该文件。</span><span>Windows 桌面版 · Edge / Chrome</span></footer>
+</main>
+<script>(()=>{var H={ArrayExpression:["elements"],ArrayPattern:["elements"],ArrowFunctionExpression:["params","body"],AssignmentExpression:["left","right"],AssignmentPattern:["left","right"],AwaitExpression:["argument"],BinaryExpression:["left","right"],BlockStatement:["body"],BreakStatement:["label"],CallExpression:["callee","arguments"],CatchClause:["param","body"],ChainExpression:["expression"],ClassBody:["body"],ClassDeclaration:["id","superClass","body"],ClassExpression:["id","superClass","body"],ConditionalExpression:["test","consequent","alternate"],ContinueStatement:["label"],DebuggerStatement:[],DoWhileStatement:["body","test"],EmptyStatement:[],ExperimentalRestProperty:["argument"],ExperimentalSpreadProperty:["argument"],ExportAllDeclaration:["exported","source","attributes"],ExportDefaultDeclaration:["declaration"],ExportNamedDeclaration:["declaration","specifiers","source","attributes"],ExportSpecifier:["local","exported"],ExpressionStatement:["expression"],ForInStatement:["left","right","body"],ForOfStatement:["left","right","body"],ForStatement:["init","test","update","body"],FunctionDeclaration:["id","params","body"],FunctionExpression:["id","params","body"],Identifier:[],IfStatement:["test","consequent","alternate"],ImportAttribute:["key","value"],ImportDeclaration:["specifiers","source","attributes"],ImportDefaultSpecifier:["local"],ImportExpression:["source","options"],ImportNamespaceSpecifier:["local"],ImportSpecifier:["imported","local"],JSXAttribute:["name","value"],JSXClosingElement:["name"],JSXClosingFragment:[],JSXElement:["openingElement","children","closingElement"],JSXEmptyExpression:[],JSXExpressionContainer:["expression"],JSXFragment:["openingFragment","children","closingFragment"],JSXIdentifier:[],JSXMemberExpression:["object","property"],JSXNamespacedName:["namespace","name"],JSXOpeningElement:["name","attributes"],JSXOpeningFragment:[],JSXSpreadAttribute:["argument"],JSXSpreadChild:["expression"],JSXText:[],LabeledStatement:["label","body"],Literal:[],LogicalExpression:["left","right"],MemberExpression:["object","property"],MetaProperty:["meta","property"],MethodDefinition:["key","value"],NewExpression:["callee","arguments"],ObjectExpression:["properties"],ObjectPattern:["properties"],PrivateIdentifier:[],Program:["body"],Property:["key","value"],PropertyDefinition:["key","value"],RestElement:["argument"],ReturnStatement:["argument"],SequenceExpression:["expressions"],SpreadElement:["argument"],StaticBlock:["body"],Super:[],SwitchCase:["test","consequent"],SwitchStatement:["discriminant","cases"],TaggedTemplateExpression:["tag","quasi"],TemplateElement:[],TemplateLiteral:["quasis","expressions"],ThisExpression:[],ThrowStatement:["argument"],TryStatement:["block","handler","finalizer"],UnaryExpression:["argument"],UpdateExpression:["argument"],VariableDeclaration:["declarations"],VariableDeclarator:["id","init"],WhileStatement:["test","body"],WithStatement:["object","body"],YieldExpression:["argument"]},Me=Object.keys(H);for(let e of Me)Object.freeze(H[e]);Object.freeze(H);var de=H;function ce(e){let t=Object.assign({},de);for(let r of Object.keys(e))if(Object.hasOwn(t,r)){let n=new Set(e[r]);for(let i of t[r])n.add(i);t[r]=Object.freeze(Array.from(n))}else t[r]=Object.freeze(Array.from(e[r]));return Object.freeze(t)}function O(e){return e[e.length-1]??null}function re(e){return e.type==="TOMLBare"?e.name:e.value}var ye=class{constructor(e,t){this.major=e,this.minor=t}lt(e,t){return this.major<e||this.major===e&&this.minor<t}gte(e,t){return this.major>e||this.major===e&&this.minor>=t}},he=new ye(1,0),K=new ye(1,1),De=K,Re={"1.0":he,"1.0.0":he,"1.1":K,"1.1.0":K,latest:K,next:K};function Se(e){return e&&Re[e]||De}var Te={"unterminated-string":"Unterminated string constant","unterminated-table-key":"Unterminated table-key","unterminated-array":"Unterminated array","unterminated-inline-table":"Unterminated inline table","missing-key":"Empty bare keys are not allowed","missing-newline":"Must be a newline","missing-equals-sign":"Expected equal (=) token","missing-value":"Unspecified values are invalid","missing-comma":"Expected comma (,) token","dupe-keys":"Defining a key multiple times is invalid","unexpected-char":"Unexpected character","unexpected-token":"Unexpected token","invalid-control-character":"Control characters (codes < 0x1f and 0x7f) are not allowed","invalid-comment-character":"Invalid code point {{cp}} within comments","invalid-key-value-newline":"The key, equals sign, and value must be on the same line","invalid-inline-table-newline":"No newlines are allowed between the curly braces unless they are valid within a value","invalid-underscore":"Underscores are allowed between digits","invalid-space":"Unexpected spaces","invalid-three-quotes":"Three or more quotes are not permitted","invalid-date":"Unexpected invalid date","invalid-time":"Unexpected invalid time","invalid-leading-zero":"Leading zeros are not allowed","invalid-trailing-comma-in-inline-table":"Trailing comma is not permitted in an inline table","invalid-char-in-escape-sequence":"Invalid character in escape sequence","invalid-consecutive-dots-in-key":"Consecutive dots are not permitted in keys","invalid-code-point":"Invalid code point {{cp}}","invalid-trailing-dot-in-key":"Keys cannot end with a dot","invalid-leading-dot-in-key":"Keys cannot start with a dot"};function we(e,t){return t?Te[e].replace(/\{\{(.*?)\}\}/gu,(r,n)=>n in t?t[n]:`{{${n}}}`):Te[e]}var Ce=class extends SyntaxError{constructor(e,t,r,n,i){super(we(e,i)),this.index=t,this.lineNumber=r,this.column=n}},s={EOF:-1,NULL:0,SOH:1,BACKSPACE:8,TABULATION:9,LINE_FEED:10,FORM_FEED:12,CARRIAGE_RETURN:13,ESCAPE:27,SO:14,US:31,SPACE:32,QUOTATION_MARK:34,HASH:35,SINGLE_QUOTE:39,PLUS_SIGN:43,COMMA:44,DASH:45,DOT:46,DIGIT_0:48,DIGIT_1:49,DIGIT_2:50,DIGIT_3:51,DIGIT_7:55,DIGIT_9:57,COLON:58,EQUALS_SIGN:61,LATIN_CAPITAL_A:65,LATIN_CAPITAL_E:69,LATIN_CAPITAL_F:70,LATIN_CAPITAL_T:84,LATIN_CAPITAL_U:85,LATIN_CAPITAL_Z:90,LEFT_BRACKET:91,BACKSLASH:92,RIGHT_BRACKET:93,UNDERSCORE:95,LATIN_SMALL_A:97,LATIN_SMALL_B:98,LATIN_SMALL_E:101,LATIN_SMALL_F:102,LATIN_SMALL_I:105,LATIN_SMALL_L:108,LATIN_SMALL_N:110,LATIN_SMALL_O:111,LATIN_SMALL_R:114,LATIN_SMALL_S:115,LATIN_SMALL_T:116,LATIN_SMALL_U:117,LATIN_SMALL_X:120,LATIN_SMALL_Z:122,LEFT_BRACE:123,RIGHT_BRACE:125,TILDE:126,DELETE:127,PAD:128,SUPERSCRIPT_TWO:178,SUPERSCRIPT_THREE:179,SUPERSCRIPT_ONE:185,VULGAR_FRACTION_ONE_QUARTER:188,VULGAR_FRACTION_THREE_QUARTERS:190,LATIN_CAPITAL_LETTER_A_WITH_GRAVE:192,LATIN_CAPITAL_LETTER_O_WITH_DIAERESIS:214,LATIN_CAPITAL_LETTER_O_WITH_STROKE:216,LATIN_SMALL_LETTER_O_WITH_DIAERESIS:246,LATIN_SMALL_LETTER_O_WITH_STROKE:248,GREEK_SMALL_REVERSED_DOTTED_LUNATE_SIGMA_SYMBOL:891,GREEK_CAPITAL_LETTER_YOT:895,CP_1FFF:8191,ZERO_WIDTH_NON_JOINER:8204,ZERO_WIDTH_JOINER:8205,UNDERTIE:8255,CHARACTER_TIE:8256,SUPERSCRIPT_ZERO:8304,CP_218F:8591,CIRCLED_DIGIT_ONE:9312,NEGATIVE_CIRCLED_DIGIT_ZERO:9471,GLAGOLITIC_CAPITAL_LETTER_AZU:11264,CP_2FEF:12271,IDEOGRAPHIC_COMMA:12289,CP_D7FF:55295,CP_E000:57344,CJK_COMPATIBILITY_IDEOGRAPH_F900:63744,ARABIC_LIGATURE_SALAAMUHU_ALAYNAA:64975,ARABIC_LIGATURE_SALLA_USED_AS_KORANIC_STOP_SIGN_ISOLATED_FORM:65008,REPLACEMENT_CHARACTER:65533,LINEAR_B_SYLLABLE_B008_A:65536,CP_EFFFF:983039,CP_10FFFF:1114111};function Ue(e){return e>=s.NULL&&e<=s.US}function D(e){return e===s.TABULATION||e===s.SPACE}function fe(e){return e===s.LINE_FEED||e===s.CARRIAGE_RETURN}function Fe(e){return e>=s.LATIN_CAPITAL_A&&e<=s.LATIN_CAPITAL_Z}function Ke(e){return e>=s.LATIN_SMALL_A&&e<=s.LATIN_SMALL_Z}function Ve(e){return Ke(e)||Fe(e)}function c(e){return e>=s.DIGIT_0&&e<=s.DIGIT_9}function Le(e){return c(e)||e>=s.LATIN_SMALL_A&&e<=s.LATIN_SMALL_F||e>=s.LATIN_CAPITAL_A&&e<=s.LATIN_CAPITAL_F}function Be(e){return e>=s.DIGIT_0&&e<=s.DIGIT_7}function Ge(e){return e>=0&&e<=55295||e>=57344&&e<=1114111}function He(e,t){let r=0,n=e.length;for(;r<n;){let i=r+n>>>1,o=e[i];if(o===t)return i+1;o<t?r=i+1:n=i}return r}var Qe=class{constructor(){this.offsets=[]}addOffset(e){for(let t=this.offsets.length-1;t>=0;t--){let r=this.offsets[t];if(r===e)return;if(r<e)break}this.offsets.push(e)}getLocFromIndex(e){let t=He(this.offsets,e)+1;return{line:t,column:e-(t===1?0:this.offsets[t-2])}}},$e=class{constructor(e){this.locs=new Qe,this.lastCodePoint=s.NULL,this.start=-1,this.end=0,this.text=e}next(){return this.lastCodePoint===s.EOF?s.EOF:this.lastCodePoint=this.moveAt(this.end)}getLocFromIndex(e){return this.locs.getLocFromIndex(e)}eat(e){return this.text.codePointAt(this.end)===e?(this.next(),!0):!1}moveAt(e){this.start=this.end=e;let t=this.text.codePointAt(this.start)??s.EOF;if(t===s.EOF)return this.end=this.start,t;if(this.end+=t>=65536?2:1,t===s.LINE_FEED)this.locs.addOffset(this.end);else if(t===s.CARRIAGE_RETURN)return this.text.codePointAt(this.end)===s.LINE_FEED&&(this.end++,this.locs.addOffset(this.end)),s.LINE_FEED;return t}},je=typeof BigInt<"u",Xe={16:"0x",10:"",8:"0o",2:"0b"},ge={[s.QUOTATION_MARK]:s.QUOTATION_MARK,[s.BACKSLASH]:s.BACKSLASH,[s.LATIN_SMALL_B]:s.BACKSPACE,[s.LATIN_SMALL_F]:s.FORM_FEED,[s.LATIN_SMALL_N]:s.LINE_FEED,[s.LATIN_SMALL_R]:s.CARRIAGE_RETURN,[s.LATIN_SMALL_T]:s.TABULATION},qe={...ge,[s.LATIN_SMALL_E]:s.ESCAPE},ze=class{constructor(e,t){this.backCode=!1,this.lastCodePoint=s.NULL,this.state="DATA",this.token=null,this.tokenStart=-1,this.valuesEnabled=!1,this.text=e,this.parserOptions=t||{},this.codePointIterator=new $e(e),this.tomlVersion=Se(this.parserOptions.tomlVersion),this.ESCAPES=this.tomlVersion.gte(1,1)?qe:ge}get start(){return this.codePointIterator.start}get end(){return this.codePointIterator.end}getLocFromIndex(e){return this.codePointIterator.getLocFromIndex(e)}reportParseError(e,t){let r=this.codePointIterator.start,n=this.codePointIterator.getLocFromIndex(r);throw new Ce(e,r,n.line,n.column,t)}nextToken(){let e=this.token;if(e!=null)return this.token=null,e;let t=this.lastCodePoint;for(;t!==s.EOF&&!this.token;){t=this.nextCode();let r=this[this.state](t);if(!r)throw new Error(`Unknown error: pre state=${this.state}`);this.state=r}return e=this.token,this.token=null,e}nextCode(){return this.lastCodePoint===s.EOF?s.EOF:this.backCode?(this.backCode=!1,this.lastCodePoint):this.lastCodePoint=this.codePointIterator.next()}eatCode(e){return this.lastCodePoint===s.EOF?!1:this.backCode?this.lastCodePoint===e?(this.backCode=!1,!0):!1:this.codePointIterator.eat(e)}moveAt(e){this.backCode&&(this.backCode=!1),this.lastCodePoint=this.codePointIterator.moveAt(e)}back(e){return this.backCode=!0,e}punctuatorToken(){this.startToken(),this.endToken("Punctuator","end")}startToken(){this.tokenStart=this.codePointIterator.start}endToken(e,t,r,n){let{tokenStart:i}=this,o=this.codePointIterator[t],a=[i,o],u={start:this.codePointIterator.getLocFromIndex(i),end:this.codePointIterator.getLocFromIndex(o)};if(e==="Block")this.token={type:e,value:this.text.slice(i+1,o),range:a,loc:u};else{let l,d=this.text.slice(i,o);if(e==="BasicString"||e==="LiteralString"||e==="MultiLineBasicString"||e==="MultiLineLiteralString")l={type:e,value:d,string:r,range:a,loc:u};else if(e==="Integer"){let h=r;l={type:e,value:d,number:parseInt(h,n),bigint:je?BigInt(Xe[n]+h):null,range:a,loc:u}}else e==="Float"?l={type:e,value:d,number:r,range:a,loc:u}:e==="Boolean"?l={type:e,value:d,boolean:r,range:a,loc:u}:e==="LocalDate"||e==="LocalTime"||e==="LocalDateTime"||e==="OffsetDateTime"?l={type:e,value:d,date:r,range:a,loc:u}:l={type:e,value:d,range:a,loc:u};this.token=l}}DATA(e){for(;D(e)||fe(e);)e=this.nextCode();if(e===s.HASH)return this.startToken(),"COMMENT";if(e===s.QUOTATION_MARK)return this.startToken(),"BASIC_STRING";if(e===s.SINGLE_QUOTE)return this.startToken(),"LITERAL_STRING";if(e===s.DOT||e===s.EQUALS_SIGN||e===s.LEFT_BRACKET||e===s.RIGHT_BRACKET||e===s.LEFT_BRACE||e===s.RIGHT_BRACE||e===s.COMMA)return this.punctuatorToken(),"DATA";if(this.valuesEnabled){if(e===s.DASH||e===s.PLUS_SIGN)return this.startToken(),"SIGN";if(e===s.LATIN_SMALL_N||e===s.LATIN_SMALL_I)return this.startToken(),this.back("NAN_OR_INF");if(c(e))return this.startToken(),this.back("NUMBER");if(e===s.LATIN_SMALL_T||e===s.LATIN_SMALL_F)return this.startToken(),this.back("BOOLEAN")}else if(Ae(e,this.tomlVersion))return this.startToken(),"BARE";return e===s.EOF?"DATA":this.reportParseError("unexpected-char")}COMMENT(e){let t=this.tomlVersion.gte(1,1)?r=>{Je(r)||this.reportParseError("invalid-comment-character",{cp:JSON.stringify(String.fromCodePoint(r)).slice(1,-1)})}:r=>{R(r)&&this.reportParseErrorControlChar()};for(;!fe(e)&&e!==s.EOF;)t(e),e=this.nextCode();return this.endToken("Block","start"),"DATA"}BARE(e){for(;Ae(e,this.tomlVersion);)e=this.nextCode();return this.endToken("Bare","start"),this.back("DATA")}BASIC_STRING(e){if(e===s.QUOTATION_MARK)return e=this.nextCode(),e===s.QUOTATION_MARK?"MULTI_LINE_BASIC_STRING":(this.endToken("BasicString","start",""),this.back("DATA"));let t=[];for(;e!==s.QUOTATION_MARK&&e!==s.EOF&&e!==s.LINE_FEED;){if(R(e))return this.reportParseErrorControlChar();if(e===s.BACKSLASH){e=this.nextCode();let r=this.ESCAPES[e];if(r){t.push(r),e=this.nextCode();continue}else if(e===s.LATIN_SMALL_U){let n=this.parseUnicode(4);t.push(n),e=this.nextCode();continue}else if(e===s.LATIN_CAPITAL_U){let n=this.parseUnicode(8);t.push(n),e=this.nextCode();continue}else if(e===s.LATIN_SMALL_X&&this.tomlVersion.gte(1,1)){let n=this.parseUnicode(2);t.push(n),e=this.nextCode();continue}return this.reportParseError("invalid-char-in-escape-sequence")}t.push(e),e=this.nextCode()}return e!==s.QUOTATION_MARK?this.reportParseError("unterminated-string"):(this.endToken("BasicString","end",String.fromCodePoint(...t)),"DATA")}MULTI_LINE_BASIC_STRING(e){let t=[];for(e===s.LINE_FEED&&(e=this.nextCode());e!==s.EOF;){if(e!==s.LINE_FEED&&R(e))return this.reportParseErrorControlChar();if(e===s.QUOTATION_MARK){let r=this.codePointIterator.start;if(this.eatCode(s.QUOTATION_MARK)&&this.eatCode(s.QUOTATION_MARK))return this.eatCode(s.QUOTATION_MARK)&&(t.push(s.QUOTATION_MARK),this.eatCode(s.QUOTATION_MARK)&&(t.push(s.QUOTATION_MARK),this.eatCode(s.QUOTATION_MARK)))?(this.moveAt(r),this.reportParseError("invalid-three-quotes")):(this.endToken("MultiLineBasicString","end",String.fromCodePoint(...t)),"DATA");this.moveAt(r)}if(e===s.BACKSLASH){e=this.nextCode();let r=this.ESCAPES[e];if(r){t.push(r),e=this.nextCode();continue}else if(e===s.LATIN_SMALL_U){let n=this.parseUnicode(4);t.push(n),e=this.nextCode();continue}else if(e===s.LATIN_CAPITAL_U){let n=this.parseUnicode(8);t.push(n),e=this.nextCode();continue}else if(e===s.LATIN_SMALL_X&&this.tomlVersion.gte(1,1)){let n=this.parseUnicode(2);t.push(n),e=this.nextCode();continue}else if(e===s.LINE_FEED){for(e=this.nextCode();D(e)||e===s.LINE_FEED;)e=this.nextCode();continue}else if(D(e)){let n=!0,i=this.codePointIterator.start,o;for(;(o=this.nextCode())!==s.EOF&&o!==s.LINE_FEED;)if(!D(o)){this.moveAt(i),n=!1;break}if(n){for(e=this.nextCode();D(e)||e===s.LINE_FEED;)e=this.nextCode();continue}}return this.reportParseError("invalid-char-in-escape-sequence")}t.push(e),e=this.nextCode()}return this.reportParseError("unterminated-string")}LITERAL_STRING(e){if(e===s.SINGLE_QUOTE)return e=this.nextCode(),e===s.SINGLE_QUOTE?"MULTI_LINE_LITERAL_STRING":(this.endToken("LiteralString","start",""),this.back("DATA"));let t=[];for(;e!==s.SINGLE_QUOTE&&e!==s.EOF&&e!==s.LINE_FEED;){if(R(e))return this.reportParseErrorControlChar();t.push(e),e=this.nextCode()}return e!==s.SINGLE_QUOTE?this.reportParseError("unterminated-string"):(this.endToken("LiteralString","end",String.fromCodePoint(...t)),"DATA")}MULTI_LINE_LITERAL_STRING(e){let t=[];for(e===s.LINE_FEED&&(e=this.nextCode());e!==s.EOF;){if(e!==s.LINE_FEED&&R(e))return this.reportParseErrorControlChar();if(e===s.SINGLE_QUOTE){let r=this.codePointIterator.start;if(this.eatCode(s.SINGLE_QUOTE)&&this.eatCode(s.SINGLE_QUOTE))return this.eatCode(s.SINGLE_QUOTE)&&(t.push(s.SINGLE_QUOTE),this.eatCode(s.SINGLE_QUOTE)&&(t.push(s.SINGLE_QUOTE),this.eatCode(s.SINGLE_QUOTE)))?(this.moveAt(r),this.reportParseError("invalid-three-quotes")):(this.endToken("MultiLineLiteralString","end",String.fromCodePoint(...t)),"DATA");this.moveAt(r)}t.push(e),e=this.nextCode()}return this.reportParseError("unterminated-string")}SIGN(e){return e===s.LATIN_SMALL_N||e===s.LATIN_SMALL_I?this.back("NAN_OR_INF"):c(e)?this.back("NUMBER"):this.reportParseError("unexpected-char")}NAN_OR_INF(e){if(e===s.LATIN_SMALL_N){let t=this.codePointIterator.start;if(this.eatCode(s.LATIN_SMALL_A)&&this.eatCode(s.LATIN_SMALL_N))return this.endToken("Float","end",NaN),"DATA";this.moveAt(t)}else if(e===s.LATIN_SMALL_I){let t=this.codePointIterator.start;if(this.eatCode(s.LATIN_SMALL_N)&&this.eatCode(s.LATIN_SMALL_F))return this.endToken("Float","end",this.text[this.tokenStart]==="-"?-1/0:1/0),"DATA";this.moveAt(t)}return this.reportParseError("unexpected-char")}NUMBER(e){let t=this.text[this.tokenStart],r=t==="+"?s.PLUS_SIGN:t==="-"?s.DASH:s.NULL;if(e===s.DIGIT_0){if(r===s.NULL){let a=this.codePointIterator.start,u=this.nextCode();if(c(u)){let l=this.nextCode();if(l===s.COLON)return this.data={hasDate:!1,year:0,month:0,day:0,hour:Number(String.fromCodePoint(s.DIGIT_0,u)),minute:0,second:0},"TIME_MINUTE";if(c(l)){let d=this.nextCode();if(c(d)&&this.eatCode(s.DASH))return this.data={hasDate:!0,year:Number(String.fromCodePoint(s.DIGIT_0,u,l,d)),month:0,day:0,hour:0,minute:0,second:0},"DATE_MONTH"}return this.moveAt(a),this.reportParseError("invalid-leading-zero")}this.moveAt(a)}return e=this.nextCode(),e===s.LATIN_SMALL_X||e===s.LATIN_SMALL_O||e===s.LATIN_SMALL_B?r!==s.NULL?this.reportParseError("unexpected-char"):e===s.LATIN_SMALL_X?"HEX":e===s.LATIN_SMALL_O?"OCTAL":"BINARY":e===s.LATIN_SMALL_E||e===s.LATIN_CAPITAL_E?(this.data={minus:r===s.DASH,left:[s.DIGIT_0]},"EXPONENT_RIGHT"):e===s.DOT?(this.data={minus:r===s.DASH,absInt:[s.DIGIT_0]},"FRACTIONAL_RIGHT"):(this.endToken("Integer","start","0",10),this.back("DATA"))}let{out:n,nextCp:i,hasUnderscore:o}=this.parseDigits(e,c);return i===s.DASH&&r===s.NULL&&!o&&n.length===4?(this.data={hasDate:!0,year:Number(String.fromCodePoint(...n)),month:0,day:0,hour:0,minute:0,second:0},"DATE_MONTH"):i===s.COLON&&r===s.NULL&&!o&&n.length===2?(this.data={hasDate:!1,year:0,month:0,day:0,hour:Number(String.fromCodePoint(...n)),minute:0,second:0},"TIME_MINUTE"):i===s.LATIN_SMALL_E||i===s.LATIN_CAPITAL_E?(this.data={minus:r===s.DASH,left:n},"EXPONENT_RIGHT"):i===s.DOT?(this.data={minus:r===s.DASH,absInt:n},"FRACTIONAL_RIGHT"):(this.endToken("Integer","start",r===s.DASH?String.fromCodePoint(s.DASH,...n):String.fromCodePoint(...n),10),this.back("DATA"))}HEX(e){let{out:t}=this.parseDigits(e,Le);return this.endToken("Integer","start",String.fromCodePoint(...t),16),this.back("DATA")}OCTAL(e){let{out:t}=this.parseDigits(e,Be);return this.endToken("Integer","start",String.fromCodePoint(...t),8),this.back("DATA")}BINARY(e){let{out:t}=this.parseDigits(e,r=>r===s.DIGIT_0||r===s.DIGIT_1);return this.endToken("Integer","start",String.fromCodePoint(...t),2),this.back("DATA")}FRACTIONAL_RIGHT(e){let{minus:t,absInt:r}=this.data,{out:n,nextCp:i}=this.parseDigits(e,c),o=[...r,s.DOT,...n];if(i===s.LATIN_SMALL_E||i===s.LATIN_CAPITAL_E)return this.data={minus:t,left:o},"EXPONENT_RIGHT";let a=Number(t?String.fromCodePoint(s.DASH,...o):String.fromCodePoint(...o));return this.endToken("Float","start",a),this.back("DATA")}EXPONENT_RIGHT(e){let{left:t,minus:r}=this.data,n=!1;(e===s.DASH||e===s.PLUS_SIGN)&&(n=e===s.DASH,e=this.nextCode());let{out:i}=this.parseDigits(e,c),o=i;n&&o.unshift(s.DASH);let a=Number(r?String.fromCodePoint(s.DASH,...t,s.LATIN_SMALL_E,...o):String.fromCodePoint(...t,s.LATIN_SMALL_E,...o));return this.endToken("Float","start",a),this.back("DATA")}BOOLEAN(e){if(e===s.LATIN_SMALL_T){let t=this.codePointIterator.start;if(this.eatCode(s.LATIN_SMALL_R)&&this.eatCode(s.LATIN_SMALL_U)&&this.eatCode(s.LATIN_SMALL_E))return this.endToken("Boolean","end",!0),"DATA";this.moveAt(t)}else if(e===s.LATIN_SMALL_F){let t=this.codePointIterator.start;if(this.eatCode(s.LATIN_SMALL_A)&&this.eatCode(s.LATIN_SMALL_L)&&this.eatCode(s.LATIN_SMALL_S)&&this.eatCode(s.LATIN_SMALL_E))return this.endToken("Boolean","end",!1),"DATA";this.moveAt(t)}return this.reportParseError("unexpected-char")}DATE_MONTH(e){let t=this.codePointIterator.start;if(!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),e!==s.DASH)return this.reportParseError("unexpected-char");let r=this.codePointIterator.start,n=this.data;return n.month=Number(this.text.slice(t,r)),"DATE_DAY"}DATE_DAY(e){let t=this.codePointIterator.start;if(!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");let r=this.codePointIterator.end,n=this.data;if(n.day=Number(this.text.slice(t,r)),!We(n.year,n.month,n.day))return this.reportParseError("invalid-date");if(e=this.nextCode(),e===s.LATIN_CAPITAL_T||e===s.LATIN_SMALL_T)return"TIME_HOUR";if(e===s.SPACE){let o=this.codePointIterator.start;if(c(this.nextCode())&&c(this.nextCode()))return this.moveAt(o),"TIME_HOUR";this.moveAt(o)}let i=w(n,"");return this.endToken("LocalDate","start",i),this.back("DATA")}TIME_HOUR(e){let t=this.codePointIterator.start;if(!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),e!==s.COLON)return this.reportParseError("unexpected-char");let r=this.codePointIterator.start,n=this.data;return n.hour=Number(this.text.slice(t,r)),"TIME_MINUTE"}TIME_MINUTE(e){let t=this.codePointIterator.start;if(!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");let r=this.codePointIterator.end,n=this.data;return n.minute=Number(this.text.slice(t,r)),e=this.nextCode(),e===s.COLON?"TIME_SECOND":this.tomlVersion.lt(1,1)?this.reportParseError("unexpected-char"):W(n.hour,n.minute,n.second)?this.processTimeEnd(e,n):this.reportParseError("invalid-time")}TIME_SECOND(e){let t=this.codePointIterator.start;if(!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");let r=this.codePointIterator.end,n=this.data;return n.second=Number(this.text.slice(t,r)),W(n.hour,n.minute,n.second)?(e=this.nextCode(),e===s.DOT?"TIME_SEC_FRAC":this.processTimeEnd(e,n)):this.reportParseError("invalid-time")}TIME_SEC_FRAC(e){if(!c(e))return this.reportParseError("unexpected-char");let t=this.codePointIterator.start;for(;c(e);)e=this.nextCode();let r=this.codePointIterator.start,n=this.data;return n.frac=this.text.slice(t,r),this.processTimeEnd(e,n)}processTimeEnd(e,t){if(t.hasDate){if(e===s.DASH||e===s.PLUS_SIGN)return t.offsetSign=e,"TIME_OFFSET";if(e===s.LATIN_CAPITAL_Z||e===s.LATIN_SMALL_Z){let i=w(t,"Z");return this.endToken("OffsetDateTime","end",i),"DATA"}let n=w(t,"");return this.endToken("LocalDateTime","start",n),this.back("DATA")}let r=w(t,"");return this.endToken("LocalTime","start",r),this.back("DATA")}TIME_OFFSET(e){if(!c(e))return this.reportParseError("unexpected-char");let t=this.codePointIterator.start;if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),e!==s.COLON)return this.reportParseError("unexpected-char");let r=this.codePointIterator.start;e=this.nextCode();let n=this.codePointIterator.start;if(!c(e))return this.reportParseError("unexpected-char");if(e=this.nextCode(),!c(e))return this.reportParseError("unexpected-char");let i=this.codePointIterator.end,o=Number(this.text.slice(t,r)),a=Number(this.text.slice(n,i));if(!W(o,a,0))return this.reportParseError("invalid-time");let u=this.data,l=w(u,`${String.fromCodePoint(u.offsetSign)}${C(o,2)}:${C(a,2)}`);return this.endToken("OffsetDateTime","end",l),"DATA"}parseDigits(e,t){if(e===s.UNDERSCORE)return this.reportParseError("invalid-underscore");if(!t(e))return this.reportParseError("unexpected-char");let r=[],n=s.NULL,i=!1;for(;t(e)||e===s.UNDERSCORE;){if(e===s.UNDERSCORE){if(i=!0,n===s.UNDERSCORE)return this.reportParseError("invalid-underscore")}else r.push(e);n=e,e=this.nextCode()}return n===s.UNDERSCORE?this.reportParseError("invalid-underscore"):{out:r,nextCp:e,hasUnderscore:i}}parseUnicode(e){let t=this.codePointIterator.start,r=this.codePointIterator.end,n=0,i;for(;(i=this.nextCode())!==s.EOF;){if(!Le(i))return this.moveAt(t),this.reportParseError("invalid-char-in-escape-sequence");if(n++,n>=e)break}let o=this.codePointIterator.end,a=this.text.slice(r,o),u=parseInt(a,16);return Ge(u)?u:this.reportParseError("invalid-code-point",{cp:a})}reportParseErrorControlChar(){return this.reportParseError("invalid-control-character")}};function Ae(e,t){return Ve(e)||c(e)||e===s.UNDERSCORE||e===s.DASH?!0:(t.lt(1,1),!1)}function R(e){return Ue(e)&&e!==s.TABULATION||e===s.DELETE}function Je(e){return e===s.TABULATION||s.SPACE<=e&&e<=s.TILDE||Ye(e)}function Ye(e){return s.PAD<=e&&e<=s.CP_D7FF||s.CP_E000<=e&&e<=s.CP_10FFFF}function We(e,t,r){return e>=0&&t<=12&&t>=1&&r>=1?r<=(t===2?e&3||!(e%25)&&e&15?28:29:30+(t+(t>>3)&1)):!1}function W(e,t,r){return!(e>=24||e<0||t>59||t<0||r>60||r<0)}function w(e,t){let r=C(e.year,4),n=e.month?C(e.month,2):"01",i=e.day?C(e.day,2):"01",o=C(e.hour,2),a=C(e.minute,2),u=C(e.second,2),l=`${r}-${n}-${i}`,d=e.frac?`.${e.frac}`:"",h=new Date(`${l}T${o}:${a}:${u}${d}${t}`);return!isNaN(h.getTime())||e.second!==60?h:new Date(`${l}T${o}:${a}:59${d}${t}`)}function C(e,t){return String(e).padStart(t,"0")}var ne=Symbol("VALUE_KIND_VALUE"),Ee=Symbol("VALUE_KIND_INTERMEDIATE"),Ze=class{constructor(e){this.rootKeys=new Map,this.tables=[],this.ctx=e}applyResolveKeyForTable(e){let t=this.rootKeys,r=e.key.keys.length-1;for(let a=0;a<r;a++){let u=e.key.keys[a],l=re(u);e.resolvedKey.push(l);let d=t.get(l);if(!d)d={node:u,keys:new Map},t.set(l,d);else if(d.table==="array"){let h=d.peekIndex;e.resolvedKey.push(h),d=d.keys.get(h)}t=d.keys}let n=e.key.keys[r],i=re(n);e.resolvedKey.push(i);let o=t.get(i);if(o)if(o.table)if(o.table==="array")if(e.kind==="array"){let a={node:n,keys:new Map},u=o.peekIndex+1;e.resolvedKey.push(u),o.keys.set(u,a),o.peekIndex=u,this.tables.push({node:e,keys:a.keys})}else this.ctx.reportParseError("dupe-keys",n);else this.ctx.reportParseError("dupe-keys",n);else if(e.kind==="array")this.ctx.reportParseError("dupe-keys",n);else{let a={table:e.kind,node:n,keys:o.keys};t.set(i,a),this.tables.push({node:e,keys:a.keys})}else if(e.kind==="array"){e.resolvedKey.push(0);let a={node:n,keys:new Map};t.set(i,{table:e.kind,node:n,keys:new Map([[0,a]]),peekIndex:0}),this.tables.push({node:e,keys:a.keys})}else{let a={table:e.kind,node:n,keys:new Map};t.set(i,a),this.tables.push({node:e,keys:a.keys})}}verifyDuplicateKeys(e){for(let t of e.body)t.type==="TOMLKeyValue"&&se(this.ctx,this.rootKeys,t);for(let{node:t,keys:r}of this.tables)for(let n of t.body)se(this.ctx,r,n)}};function se(e,t,r){let n=t,i=O(r.key.keys);for(let o of r.key.keys){let a=re(o),u=n.get(a);u?((u.value===ne||i===o||u.table)&&e.reportParseError("dupe-keys",$(o,u.node)),u.value=Ee):(i===o?u={value:ne,node:o,keys:new Map}:u={value:Ee,node:o,keys:new Map},n.set(a,u)),n=u.keys}r.value.type==="TOMLInlineTable"?Ne(e,n,r.value):r.value.type==="TOMLArray"&&be(e,n,r.value)}function Ne(e,t,r){for(let n of r.body)se(e,t,n)}function be(e,t,r){let n=t;for(let i=0;i<r.elements.length;i++){let o=r.elements[i],a=n.get(i);a?e.reportParseError("dupe-keys",$(o,a.node)):(a={value:ne,node:o,keys:new Map},t.set(i,a),o.type==="TOMLInlineTable"?Ne(e,a.keys,o):o.type==="TOMLArray"&&be(e,a.keys,o))}}function $(e,t){return e.range[0]<=t.range[0]?t:e}var et=class{constructor(e){this.tokens=[],this.comments=[],this.back=null,this.stateStack=[],this.needNewLine=!1,this.needSameLine=!1,this.currToken=null,this.prevToken=null,this.valueContainerStack=[],this.tokenizer=new ze(e.text,e.parserOptions),this.topLevelTable=e.topLevelTable,this.table=e.topLevelTable,this.keysResolver=new Ze(this)}nextToken(e){if(this.prevToken=this.currToken,this.back?(this.currToken=this.back,this.back=null):this.currToken=this._nextTokenFromTokenizer(e),(this.needNewLine||this.needSameLine||e?.needSameLine)&&this.prevToken&&this.currToken)if(this.prevToken.loc.end.line===this.currToken.loc.start.line){if(this.needNewLine)return this.reportParseError("missing-newline",this.currToken)}else{let t=this.needSameLine||e?.needSameLine;if(t)return this.reportParseError(t,this.currToken)}return this.needNewLine=!1,this.needSameLine=!1,this.currToken}_nextTokenFromTokenizer(e){let t=this.tokenizer.valuesEnabled;e?.valuesEnabled&&(this.tokenizer.valuesEnabled=e.valuesEnabled);let r=this.tokenizer.nextToken();for(;r&&r.type==="Block";)this.comments.push(r),r=this.tokenizer.nextToken();return r&&this.tokens.push(r),this.tokenizer.valuesEnabled=t,r}backToken(){if(this.back)throw new Error("Illegal state");this.back=this.currToken,this.currToken=this.prevToken}addValueContainer(e){this.valueContainerStack.push(e),this.tokenizer.valuesEnabled=!0}consumeValueContainer(){let e=this.valueContainerStack.pop();return this.tokenizer.valuesEnabled=this.valueContainerStack.length>0,e}applyResolveKeyForTable(e){this.keysResolver.applyResolveKeyForTable(e)}verifyDuplicateKeys(){this.keysResolver.verifyDuplicateKeys(this.topLevelTable)}reportParseError(e,t){let r,n,i;if(t)r=t.range[0],n=t.loc.start.line,i=t.loc.start.column;else{r=this.tokenizer.start;let o=this.tokenizer.getLocFromIndex(r);n=o.line,i=o.column}throw new Ce(e,r,n,i)}},Ie={VALUE:"missing-value"},tt={BasicString:"basic",MultiLineBasicString:"basic",LiteralString:"literal",MultiLineLiteralString:"literal"},rt={BasicString:"basic",LiteralString:"literal"},nt={OffsetDateTime:"offset-date-time",LocalDateTime:"local-date-time",LocalDate:"local-date",LocalTime:"local-time"},st=class{constructor(e,t){this.text=e,this.parserOptions=t||{},this.tomlVersion=Se(this.parserOptions.tomlVersion)}parse(){let e={type:"Program",body:[],sourceType:"module",tokens:[],comments:[],parent:null,range:[0,0],loc:{start:{line:1,column:0},end:{line:1,column:0}}},t={type:"TOMLTopLevelTable",body:[],parent:e,range:T(e.range),loc:f(e.loc)};e.body=[t];let r=new et({text:this.text,parserOptions:this.parserOptions,topLevelTable:t}),n=r.nextToken();if(n){for(t.range[0]=n.range[0],t.loc.start=X(n.loc.start);n;){let u=r.stateStack.pop()||"TABLE";r.stateStack.push(...this[u](n,r)),n=r.nextToken()}let a=r.stateStack.pop()||"TABLE";if(a in Ie)return r.reportParseError(Ie[a],null);r.table.type==="TOMLTable"&&_(r.table,O(r.table.body)),_(t,O(t.body))}r.verifyDuplicateKeys(),e.tokens=r.tokens,e.comments=r.comments;let i=r.tokenizer.end,o=r.tokenizer.getLocFromIndex(i);return e.range[1]=i,e.loc.end={line:o.line,column:o.column},e}TABLE(e,t){return Q(e)||F(e)?this.processKeyValue(e,t.table,t):ee(e)?this.processTable(e,t.topLevelTable,t):t.reportParseError("unexpected-token",e)}VALUE(e,t){return F(e)||pe(e)?this.processStringValue(e,t):ot(e)?this.processNumberValue(e,t):at(e)?this.processBooleanValue(e,t):lt(e)?this.processDateTimeValue(e,t):ee(e)?this.processArray(e,t):it(e)?this.processInlineTable(e,t):t.reportParseError("unexpected-token",e)}processTable(e,t,r){let n={type:"TOMLTable",kind:"standard",key:null,resolvedKey:[],body:[],parent:t,range:T(e.range),loc:f(e.loc)};r.table.type==="TOMLTable"&&_(r.table,O(r.table.body)),t.body.push(n),r.table=n;let i=r.nextToken({needSameLine:"invalid-key-value-newline"});if(ee(i)){if(e.range[1]<i.range[0])return r.reportParseError("invalid-space",i);n.kind="array",i=r.nextToken({needSameLine:"invalid-key-value-newline"})}if(U(i))return r.reportParseError("missing-key",i);if(!i)return r.reportParseError("unterminated-table-key",null);if(i=this.processKeyNode(i,n,r).nextToken,!U(i))return r.reportParseError("unterminated-table-key",i);if(n.kind==="array"){let o=i;if(i=r.nextToken({needSameLine:"invalid-key-value-newline"}),!U(i))return r.reportParseError("unterminated-table-key",i);if(o.range[1]<i.range[0])return r.reportParseError("invalid-space",i)}return _(n,i),r.applyResolveKeyForTable(n),r.needNewLine=!0,[]}processKeyValue(e,t,r){let n={type:"TOMLKeyValue",key:null,value:null,parent:t,range:T(e.range),loc:f(e.loc)};t.body.push(n);let{nextToken:i}=this.processKeyNode(e,n,r);return me(i)?(r.addValueContainer({parent:n,set:o=>(n.value=o,_(n,o),r.needNewLine=!0,[])}),r.needSameLine="invalid-key-value-newline",["VALUE"]):r.reportParseError("missing-equals-sign",i)}processKeyNode(e,t,r){Z(e)&&r.reportParseError("invalid-leading-dot-in-key",e);let n={type:"TOMLKey",keys:[],parent:t,range:T(e.range),loc:f(e.loc)};t.key=n;let i=e,o=null;do{if(Q(i))this.processBareKey(i,n);else if(F(i))this.processStringKey(i,n);else break;if(o=null,i=r.nextToken({needSameLine:"invalid-key-value-newline"}),!Z(i))break;o=i,i=r.nextToken({needSameLine:"invalid-key-value-newline"})}while(i);return o&&r.reportParseError(Z(i)?"invalid-consecutive-dots-in-key":"invalid-trailing-dot-in-key",o),_(n,O(n.keys)),{keyNode:n,nextToken:i}}processBareKey(e,t){let r={type:"TOMLBare",name:e.value,parent:t,range:T(e.range),loc:f(e.loc)};t.keys.push(r)}processStringKey(e,t){let r={type:"TOMLQuoted",kind:"string",value:e.string,style:rt[e.type],multiline:!1,parent:t,range:T(e.range),loc:f(e.loc)};t.keys.push(r)}processStringValue(e,t){let r=t.consumeValueContainer(),n={type:"TOMLValue",kind:"string",value:e.string,style:tt[e.type],multiline:pe(e),parent:r.parent,range:T(e.range),loc:f(e.loc)};return r.set(n)}processNumberValue(e,t){let r=t.consumeValueContainer(),n=this.text,[i,o]=e.range,a=null,u=()=>a??(a=n.slice(i,o).replace(/_/g,"")),l;return e.type==="Integer"?l={type:"TOMLValue",kind:"integer",value:e.number,bigint:e.bigint,get number(){return u()},parent:r.parent,range:T(e.range),loc:f(e.loc)}:l={type:"TOMLValue",kind:"float",value:e.number,get number(){return u()},parent:r.parent,range:T(e.range),loc:f(e.loc)},r.set(l)}processBooleanValue(e,t){let r=t.consumeValueContainer(),n={type:"TOMLValue",kind:"boolean",value:e.boolean,parent:r.parent,range:T(e.range),loc:f(e.loc)};return r.set(n)}processDateTimeValue(e,t){let r=t.consumeValueContainer(),n={type:"TOMLValue",kind:nt[e.type],value:e.date,datetime:e.value,parent:r.parent,range:T(e.range),loc:f(e.loc)};return r.set(n)}processArray(e,t){let r=t.consumeValueContainer(),n={type:"TOMLArray",elements:[],parent:r.parent,range:T(e.range),loc:f(e.loc)},i=t.nextToken({valuesEnabled:!0});return U(i)?(_(n,i),r.set(n)):(t.backToken(),this.processArrayValue(n,r,t))}processArrayValue(e,t,r){return r.addValueContainer({parent:e,set:n=>{e.elements.push(n);let i=r.nextToken({valuesEnabled:!0}),o=_e(i);return o&&(i=r.nextToken({valuesEnabled:!0})),U(i)?(_(e,i),t.set(e)):o?(r.backToken(),this.processArrayValue(e,t,r)):r.reportParseError(i?"missing-comma":"unterminated-array",i)}}),["VALUE"]}processInlineTable(e,t){let r=t.consumeValueContainer(),n={type:"TOMLInlineTable",body:[],parent:r.parent,range:T(e.range),loc:f(e.loc)},i=this.tomlVersion.gte(1,1)?void 0:"invalid-inline-table-newline",o=t.nextToken({needSameLine:i});if(o){if(Q(o)||F(o))return this.processInlineTableKeyValue(o,n,r,t);if(te(o))return _(n,o),r.set(n)}return t.reportParseError("unexpected-token",o)}processInlineTableKeyValue(e,t,r,n){let i={type:"TOMLKeyValue",key:null,value:null,parent:t,range:T(e.range),loc:f(e.loc)};t.body.push(i);let{nextToken:o}=this.processKeyNode(e,i,n);if(!me(o))return n.reportParseError("missing-equals-sign",o);let a=this.tomlVersion.gte(1,1)?void 0:"invalid-inline-table-newline";return n.addValueContainer({parent:i,set:u=>{i.value=u,_(i,u);let l=n.nextToken({needSameLine:a});if(_e(l)){if(l=n.nextToken({needSameLine:a}),l&&(Q(l)||F(l)))return this.processInlineTableKeyValue(l,t,r,n);if(te(l)){if(this.tomlVersion.lt(1,1))return n.reportParseError("invalid-trailing-comma-in-inline-table",l)}else return n.reportParseError(l?"unexpected-token":"unterminated-inline-table",l)}return te(l)?(_(t,l),r.set(t)):n.reportParseError(l?"missing-comma":"unterminated-inline-table",l)}}),n.needSameLine="invalid-key-value-newline",["VALUE"]}};function Z(e){return P(e)&&e.value==="."}function me(e){return P(e)&&e.value==="="}function ee(e){return P(e)&&e.value==="["}function U(e){return P(e)&&e.value==="]"}function it(e){return P(e)&&e.value==="{"}function te(e){return P(e)&&e.value==="}"}function _e(e){return P(e)&&e.value===","}function P(e){return!!(e&&e.type==="Punctuator")}function Q(e){return e.type==="Bare"}function F(e){return e.type==="BasicString"||e.type==="LiteralString"}function pe(e){return e.type==="MultiLineBasicString"||e.type==="MultiLineLiteralString"}function ot(e){return e.type==="Integer"||e.type==="Float"}function at(e){return e.type==="Boolean"}function lt(e){return e.type==="OffsetDateTime"||e.type==="LocalDateTime"||e.type==="LocalDate"||e.type==="LocalTime"}function _(e,t){t&&(e.range[1]=t.range[1],e.loc.end=X(t.loc.end))}function T(e){return[e[0],e[1]]}function f(e){return{start:X(e.start),end:X(e.end)}}function X(e){return{line:e.line,column:e.column}}var ut={Program:["body"],TOMLTopLevelTable:["body"],TOMLTable:["key","body"],TOMLKeyValue:["key","value"],TOMLKey:["keys"],TOMLArray:["elements"],TOMLInlineTable:["body"],TOMLBare:[],TOMLQuoted:[],TOMLValue:[]},dt=ce(ut);function ct(e,t){return{ast:new st(e,t).parse(),visitorKeys:dt,services:{isTOML:!0}}}var yt=ht(e=>e.value);function ht(e){function t(n,i){return r[n.type](n,i)}let r={Program(n,i={}){return t(n.body[0],i)},TOMLTopLevelTable(n,i={}){for(let o of n.body)t(o,i);return i},TOMLKeyValue(n,i={}){let o=t(n.value);return ft(i,t(n.key),o),i},TOMLTable(n,i={}){let o=Tt(i,t(n.key),n.kind==="array");for(let a of n.body)t(a,o);return i},TOMLArray(n){return n.elements.map(i=>t(i))},TOMLInlineTable(n){let i={};for(let o of n.body)t(o,i);return i},TOMLKey(n){return n.keys.map(i=>t(i))},TOMLBare(n){return n.name},TOMLQuoted(n){return n.value},TOMLValue(n){return e(n)}};return n=>t(n)}function Tt(e,t,r){let n=e;for(let l=0;l<t.length-1;l++){let d=t[l];n=u(n,d)}let i=O(t),o=n[i];if(o==null){let l={};return n[i]=r?[l]:l,l}if(j(o)){let l={};return n[i]=r?[l]:l,l}if(!r){if(Array.isArray(o)){let l={};return n[i]=l,l}return o}if(Array.isArray(o)){let l={};return o.push(l),l}let a={};return n[i]=[a],a;function u(l,d){let h=l[d];if(h==null){let m={};return l[d]=m,m}if(j(h)){let m={};return l[d]=m,m}let I=h;for(;Array.isArray(I);){let m=I.length-1,M=I[m];if(j(M)){let y={};return I[m]=y,y}I=M}return I}}function ft(e,t,r){let n=e;for(let i=0;i<t.length-1;i++){let o=t[i],a=n[o];if(a==null){let u={};n[o]=u,n=u}else if(j(a)||Array.isArray(a)){let u={};n[o]=u,n=u}else n=a}n[O(t)]=r}function j(e){return typeof e!="object"||e instanceof Date}function Oe(e,t){return ct(e,t).ast}var E=class extends Error{};function ie(e){let t=e.trim(),r=URL.canParse(t)&&new URL(t);if(!r||r.protocol!=="https:"||r.username||r.password||!/^https:\/\/[^/]/i.test(t)||/[?#\\\s]/.test(t)||!["","/v1"].includes(r.pathname.replace(/\/+$/,"")))throw new E("\u8BF7\u586B\u5199 HTTPS \u57DF\u540D\uFF0C\u53EF\u5E26 /v1\uFF0C\u4F8B\u5982 https://api.example.com/v1\u3002");return r.origin+"/v1"}function Pe(e){try{return Oe(e,{tomlVersion:"1.0"}).body[0].body}catch{throw new E("\u914D\u7F6E\u683C\u5F0F\u6709\u8BEF\u6216\u5B58\u5728\u51B2\u7A81\uFF0C\u5DF2\u505C\u6B62\u3002\u8BF7\u68C0\u67E5 config.toml \u7684 TOML \u8BED\u6CD5\u548C\u91CD\u590D\u5B57\u6BB5\u3002")}}function ke(e,t,r){let n=ie(t);if(!/^[\x21-\x7e]+$/.test(r))throw new E("\u8BF7\u7C98\u8D34\u5B8C\u6574\u7684 API Key\uFF0C\u5BC6\u94A5\u4E2D\u4E0D\u80FD\u6709\u7A7A\u683C\u6216\u6362\u884C\u3002");let i=e.startsWith("\uFEFF")?"\uFEFF":"",o=e.slice(i.length),a=o.includes(`\r
+`)?`\r
+`:`
+`,u=Pe(o),l={model_provider:"sub2api",model:"gpt-6.1-sol"},d={name:"Sub2API",base_url:n,model_catalog_url:n+"/models",wire_api:"responses",requires_openai_auth:!1,supports_websockets:!1,experimental_bearer_token:r},h=[],I=u.find(A=>A.type==="TOMLTable"&&A.resolvedKey.length===2&&A.resolvedKey[0]==="model_providers"&&A.resolvedKey[1]==="sub2api");function m(A,N,p){let S=new Map(Object.entries(N));for(let k of A){if(k.type!=="TOMLKeyValue"||k.key.keys.length!==1)continue;let G=k.key.keys[0],Y=G.name??G.value;S.has(Y)&&(h.push([...k.value.range,JSON.stringify(S.get(Y))]),S.delete(Y))}let b=[...S].map(([k,G])=>k+" = "+JSON.stringify(G)+a);b.length&&h.push([p,p,b.join("")])}m(u,l,0);let M="";if(I){let A=I.body.map(p=>p.key.keys[0].name??p.key.keys[0].value);if(I.kind!=="standard"||!A.includes("experimental_bearer_token")||A.some(p=>!Object.hasOwn(d,p)))throw new E("\u6587\u4EF6\u5DF2\u6709\u81EA\u5B9A\u4E49 sub2api \u914D\u7F6E\uFF0C\u5DF2\u505C\u6B62\u4EE5\u514D\u8986\u76D6\u3002\u8BF7\u8054\u7CFB\u670D\u52A1\u5546\u68C0\u67E5\u3002");let N=o.indexOf(`
+`,I.key.range[1]);m(I.body,d,N+1)}else{let A="[model_providers.sub2api]"+a,N=Object.entries(d).map(([S,b])=>S+" = "+JSON.stringify(b)+a);M=(o&&!o.endsWith(`
+`)?a+a:a)+A+N.join("")}let y=o;for(let[A,N,p]of h.sort((S,b)=>b[0]-S[0]||b[1]-S[1]))y=y.slice(0,A)+p+y.slice(N);return y+=M,Pe(y),i+y}async function q(e){if(e.name!=="config.toml")throw new E("\u8BF7\u9009\u62E9 .codex \u6587\u4EF6\u5939\u4E2D\u7684 config.toml\u3002");let t=await(await e.getFile()).arrayBuffer();try{return new TextDecoder("utf-8",{fatal:!0,ignoreBOM:!0}).decode(t)}catch{throw new E("\u6587\u4EF6\u4E0D\u662F UTF-8 \u7F16\u7801\uFF0C\u5DF2\u505C\u6B62\u5199\u5165\u3002")}}async function oe(e,t,r){if(await e.requestPermission({mode:"readwrite"})!=="granted")throw new E("\u672A\u83B7\u5F97\u4FDD\u5B58\u6743\u9650\uFF0C\u8BF7\u91CD\u8BD5\u5E76\u5141\u8BB8\u7F16\u8F91\u6B64\u6587\u4EF6\u3002");if(await q(e)!==t)throw new E("\u6587\u4EF6\u5DF2\u88AB\u5176\u4ED6\u7A0B\u5E8F\u66F4\u6539\uFF0C\u8BF7\u9000\u51FA Codex \u540E\u91CD\u65B0\u9009\u62E9\u6587\u4EF6\u3002");let n=await e.createWritable();try{await n.write(r),await n.close()}catch(i){throw await n.abort().catch(()=>{}),i}if(await q(e)!==r)throw new E("\u5199\u5165\u540E\u6838\u5BF9\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u5185\u5BB9\u3002")}var L=e=>document.getElementById(e),z=L("url"),v=L("key"),ve=L("status"),x=L("undo"),J=L("pick"),ae=L("save"),le,V,B;location.protocol==="https:"&&(z.value=location.origin+"/v1");function g(e,t=!1){ve.textContent=e,ve.classList.toggle("error",t)}(!window.showOpenFilePicker||window.top!==window.self)&&(J.disabled=!0,g("\u8BF7\u4F7F\u7528\u7535\u8111\u4E0A\u7684\u65B0\u7248 Edge \u6216 Chrome \u5355\u72EC\u6253\u5F00\u672C\u5730 HTML \u6216 HTTPS \u9875\u9762\u3002",!0));L("copy").onclick=async()=>{try{await navigator.clipboard.writeText(L("path").textContent),L("copy").textContent="\u5DF2\u590D\u5236",setTimeout(()=>L("copy").textContent="\u590D\u5236\u8DEF\u5F84",2500)}catch{g("\u8BF7\u9009\u4E2D\u65C1\u8FB9\u7684\u8DEF\u5F84\uFF0C\u6309 Ctrl + C \u590D\u5236\u3002",!0)}};function xe(){v.type=v.type==="password"?"text":"password",L("eye").textContent=v.type==="password"?"\u663E\u793A":"\u9690\u85CF"}L("eye").onclick=xe;async function ue(e){L("inputs").disabled=!0,x.disabled=!0;try{await e()}catch(t){t.name==="AbortError"?g("\u64CD\u4F5C\u5DF2\u53D6\u6D88\u3002"):g(t instanceof E?t.message:"\u6587\u4EF6\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6743\u9650\u3001\u6D4F\u89C8\u5668\u6388\u6743\u548C\u6587\u4EF6\u662F\u5426\u88AB\u5360\u7528\u3002",!0)}finally{L("inputs").disabled=!x.hidden,x.disabled=!1}}J.onclick=()=>ue(async()=>{ae.disabled=!0,J.textContent="\u9009\u62E9 config.toml";let[e]=await window.showOpenFilePicker({multiple:!1});V=await q(e),le=e,ae.disabled=!1,J.textContent="\u5DF2\u9009 config.toml \xB7 \u91CD\u65B0\u9009\u62E9",g("\u5DF2\u8BFB\u53D6\u914D\u7F6E\u3002\u8BF7\u6838\u5BF9\u63A5\u53E3\u5730\u5740\uFF0C\u786E\u8BA4\u540E\u4FDD\u5B58\u3002")});ae.onclick=()=>ue(async()=>{if(z.value=ie(z.value),B=ke(V,z.value,v.value.trim()),B===V)return g("\u5F53\u524D\u6587\u4EF6\u5DF2\u4F7F\u7528\u8FD9\u7EC4\u914D\u7F6E\uFF0C\u65E0\u9700\u4FEE\u6539\u3002");await oe(le,V,B),v.value="",v.type==="text"&&xe(),x.hidden=!1,g("\u5DF2\u4FDD\u5B58\u5E76\u6838\u5BF9\u6587\u4EF6\u3002\u8BF7\u91CD\u542F Codex\uFF0C\u65B0\u5EFA\u5BF9\u8BDD\u6D4B\u8BD5\u3002\u5173\u95ED\u6216\u5237\u65B0\u6B64\u9875\u540E\u65E0\u6CD5\u64A4\u9500\u3002")});x.onclick=()=>ue(async()=>{await oe(le,B,V),x.hidden=!0,B=void 0,g("\u5DF2\u6062\u590D\u672C\u6B21\u4FDD\u5B58\u524D\u7684\u914D\u7F6E\u3002\u8BF7\u91CD\u542F Codex\u3002")});})();</script>
+<!--
+toml-eslint-parser
+MIT License
+
+Copyright (c) 2021 Yosuke Ota
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+eslint-visitor-keys
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "{}"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright contributors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+-->
+</body></html>
