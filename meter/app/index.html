@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="查询账号状态、5 小时与一周剩余额度。一个满额账号计为 100%。">
+  <title>Meter · 用量查询</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <!-- Icons from Lucide (ISC license). -->
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m7-5 5 5 5-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4m8-4v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18m-13 4h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol>
+    <symbol id="i-brand" viewBox="0 0 24 24"><path d="M5 21v-6M12 21V3m7 18V9"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="m3 8 4-4 4 4M7 4v16m14-4-4 4-4-4m4 4V4"/></symbol>
+    <symbol id="i-sort-up" viewBox="0 0 24 24"><path d="m6 10 6-6 6 6M12 4v16"/></symbol>
+    <symbol id="i-sort-down" viewBox="0 0 24 24"><path d="m6 14 6 6 6-6M12 20V4"/></symbol>
+  </svg>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="#main" aria-label="Meter 用量查询"><span class="brand-mark"><svg><use href="#i-brand"/></svg></span>meter<span class="brand-divider"></span><span class="brand-caption">用量查询</span></a><button type="button" class="icon-button" aria-label="额度说明" data-tooltip="额度说明" data-open-guide><svg><use href="#i-help"/></svg></button></div></header>
+  <main id="main">
+    <section class="query-section" aria-labelledby="query-title">
+      <div class="page-heading"><h1 id="query-title">账号用量</h1><div class="heading-actions"><span class="source-badge" id="source-badge"><i></i>待查询</span></div></div>
+      <form id="key-form" novalidate><div class="key-input-wrap"><svg aria-hidden="true"><use href="#i-key"/></svg><label class="sr-only" for="api-key">API 密钥</label><input type="password" id="api-key" name="api-key" placeholder="请输入 API 密钥" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="512" aria-describedby="key-hint form-message" data-lpignore="true"><button type="button" class="icon-button" id="toggle-key" aria-label="显示密钥" aria-pressed="false" data-tooltip="显示 / 隐藏密钥"><svg><use href="#i-eye"/></svg></button></div><label class="pool-alias-input"><span>号池名称（可选）</span><input id="pool-alias" name="pool-alias" maxlength="80" placeholder="例如：王二狗"></label><button type="submit" class="primary-button" id="query-button"><span>查询号池</span><svg><use href="#i-arrow"/></svg></button></form>
+      <div class="query-foot"><span id="key-hint"><svg><use href="#i-lock"/></svg>密钥保存在此浏览器，清空输入可删除</span><span id="connection-hint">正在连接…</span></div><div id="form-message" class="form-message" role="alert" hidden></div>
+    </section>
+    <section class="pool-workspace" id="pool-workspace" aria-labelledby="workspace-title" hidden>
+      <div class="workspace-heading"><div><h2 id="workspace-title">我的号池</h2><p>可同时管理多个号池，点击卡片切换明细。</p></div><div class="workspace-actions"><span id="workspace-count">0 / 20</span><button type="button" class="text-button" id="add-pool">＋ 添加号池</button><button type="button" class="refresh-button" id="refresh-all" aria-busy="false"><svg><use href="#i-refresh"/></svg><span>刷新全部</span></button></div></div>
+      <div class="pool-cards" id="pool-cards"></div>
+    </section>
+    <section class="query-empty" id="query-empty" aria-labelledby="query-empty-title" role="status">
+      <svg aria-hidden="true"><use href="#i-key"/></svg><h2 id="query-empty-title">请输入 API 密钥查询</h2><p id="query-empty-description">查询成功后，这里将显示账号状态、5 小时及一周剩余额度。</p>
+    </section>
+    <section class="overview-section" aria-labelledby="package-name" data-query-results hidden>
+      <div class="dashboard-toolbar"><div class="dashboard-title"><h2 id="package-name">我的账号包</h2><span class="key-label" id="account-label"></span></div><div class="dashboard-actions"><button type="button" class="refresh-button" id="manual-refresh-button" data-refresh aria-busy="false"><svg aria-hidden="true"><use href="#i-refresh"/></svg><span>手动刷新</span></button></div></div>
+      <div class="data-notice" id="data-notice" role="status" hidden><svg><use href="#i-info"/></svg><span></span></div>
+      <div class="metrics" aria-label="账号状态统计">
+        <article class="metric-card total-card"><div class="metric-top">账号总数</div><div class="metric-value"><strong id="metric-total">—</strong><span>个</span></div><span class="metric-foot" id="total-caption">满额 —</span></article>
+        <button type="button" class="metric-card" data-metric-filter="available" aria-label="筛选可用账号"><div class="metric-top"><i class="status-dot available"></i>可用</div><div class="metric-value"><strong id="metric-available">—</strong><span>个</span></div></button>
+        <button type="button" class="metric-card" data-metric-filter="cooling" aria-label="筛选冷却中账号"><div class="metric-top"><i class="status-dot cooling"></i>冷却中</div><div class="metric-value"><strong id="metric-cooling">—</strong><span>个</span></div></button>
+        <button type="button" class="metric-card" data-metric-filter="unavailable" aria-label="筛选不可用账号"><div class="metric-top"><i class="status-dot unavailable"></i>不可用</div><div class="metric-value"><strong id="metric-unavailable">—</strong><span>个</span></div></button>
+      </div><div class="unknown-notice" id="unknown-notice" hidden></div>
+    </section>
+    <section class="capacity-section" aria-labelledby="capacity-title" data-query-results hidden>
+      <div class="section-heading"><h2 id="capacity-title">剩余额度</h2><button type="button" class="text-button formula-button" data-open-guide>每个账号满额 100%<svg><use href="#i-info"/></svg></button></div>
+      <div class="capacity-grid">
+        <article class="capacity-card five-hour"><div class="capacity-heading"><h3><svg><use href="#i-clock"/></svg>5 小时</h3><span class="capacity-state" id="five-state">当前剩余</span></div><div class="capacity-number"><strong id="five-total">—</strong><span>/ <b id="five-capacity">—</b></span></div><div class="capacity-segments" id="five-segments"></div><div class="capacity-scale"><span>每格 1 个账号</span><span id="five-coverage">—</span></div><div class="capacity-foot"><span id="five-equivalent">—</span><span id="five-reset">—</span></div></article>
+        <article class="capacity-card weekly"><div class="capacity-heading"><h3><svg><use href="#i-calendar"/></svg>一周</h3><span class="capacity-state" id="week-state">当前剩余</span></div><div class="capacity-number"><strong id="week-total">—</strong><span>/ <b id="week-capacity">—</b></span></div><div class="capacity-segments" id="week-segments"></div><div class="capacity-scale"><span>每格 1 个账号</span><span id="week-coverage">—</span></div><div class="capacity-foot"><span id="week-equivalent">—</span><span id="week-reset">—</span></div></article>
+      </div><p class="capacity-note" id="capacity-note-text"></p>
+    </section>
+    <section class="pool-section" id="account-pool" aria-labelledby="pool-title" data-query-results hidden>
+      <div class="pool-heading"><div class="pool-heading-left"><div class="pool-title"><h2 id="pool-title">账号明细</h2><span id="pool-count">—</span></div><p id="pool-updated">正在同步…</p></div><div class="pool-heading-actions"><label class="auto-refresh"><input type="checkbox" id="auto-refresh" checked><span class="switch-track"></span><span>自动刷新</span></label><button type="button" class="icon-button" id="refresh-button" data-refresh aria-label="刷新用量数据" aria-busy="false" data-tooltip="刷新"><svg><use href="#i-refresh"/></svg></button><button type="button" class="icon-button" id="export-button" aria-label="导出账号明细" data-tooltip="导出 CSV"><svg><use href="#i-download"/></svg></button></div></div>
+      <div class="pool-tools"><div class="status-tabs" role="group" aria-label="按账号状态筛选"><button type="button" data-status="all" class="selected" aria-pressed="true">全部 <span id="tab-all">—</span></button><button type="button" data-status="available" aria-pressed="false">可用 <span id="tab-available">—</span></button><button type="button" data-status="cooling" aria-pressed="false">冷却中 <span id="tab-cooling">—</span></button><button type="button" data-status="unavailable" aria-pressed="false">不可用 <span id="tab-unavailable">—</span></button><button type="button" data-status="unknown" aria-pressed="false" id="unknown-tab" hidden>未知 <span id="tab-unknown">—</span></button></div><label class="search-box"><svg><use href="#i-search"/></svg><input type="search" id="account-search" aria-label="搜索账号" placeholder="搜索账号"></label></div>
+      <div class="pool-table-wrap" tabindex="0" role="region" aria-label="账号明细"><table class="account-table"><colgroup><col class="account-column"><col class="reset-count-column"><col class="quota-column"><col class="reset-column"><col class="quota-column"><col class="reset-column"><col class="status-column"><col class="quota-reset-column"></colgroup><thead><tr>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="account">账号<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="resetCount">可重置次数<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="five">5 小时可用余量<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="five-reset">下次重置<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="week">一周剩余<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="week-reset">下次重置<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" aria-sort="none"><button type="button" data-sort="status">状态<svg><use href="#i-sort"/></svg></button></th>
+        <th scope="col" class="quota-reset-heading">额度重置</th>
+      </tr></thead><tbody id="pool-body"></tbody></table></div>
+      <div class="table-footer"><span id="table-range">—</span><div class="table-footer-right"><label class="page-size-control">每页 <select id="page-size" aria-label="每页账号数"><option value="20">20 条</option><option value="50">50 条</option><option value="100">100 条</option></select></label><label class="sr-only"><span>账号排序方式</span><select id="account-sort"><option value="default">默认排序</option><option value="account-asc">账号升序</option><option value="account-desc">账号降序</option><option value="resetCount-asc">可重置次数升序</option><option value="resetCount-desc">可重置次数降序</option><option value="five-asc">5 小时余量升序</option><option value="five-desc">5 小时余量降序</option><option value="five-reset-asc">5 小时重置升序</option><option value="five-reset-desc">5 小时重置降序</option><option value="week-asc">一周余量升序</option><option value="week-desc">一周余量降序</option><option value="week-reset-asc">一周重置升序</option><option value="week-reset-desc">一周重置降序</option><option value="status-asc">状态升序</option><option value="status-desc">状态降序</option></select></label><div class="pagination"><button type="button" id="previous-page" class="icon-button" aria-label="上一页"><svg><use href="#i-left"/></svg></button><span id="page-label">1 / 1</span><button type="button" id="next-page" class="icon-button" aria-label="下一页"><svg><use href="#i-arrow"/></svg></button></div></div></div>
+    </section>
+    <footer class="page-footer"><span>Meter<span class="footer-separator">/</span>账号用量</span><span id="updated-at">Asia/Shanghai</span></footer>
+    <noscript><p class="form-message">请启用 JavaScript 以查询账号用量。</p></noscript>
+  </main>
+  <dialog id="guide-dialog" aria-labelledby="guide-title"><div class="dialog-heading"><h2 id="guide-title">额度说明</h2><button type="button" class="icon-button" id="close-guide" aria-label="关闭说明"><svg><use href="#i-close"/></svg></button></div><div class="guide-formula"><span>1 个账号<strong>100%</strong></span><span>5 个账号<strong>500%</strong></span><span>10 个账号<strong>1,000%</strong></span></div><div class="guide-content"><p>额度按账号累加。5 个账号可用余量为 100%、80%、70%、0%、10% 时，总余量为 <strong>260% / 500%</strong>。</p><p>周额度耗尽时，即使 5 小时窗口仍有原始余量，也暂不可用；5 小时按 <strong>0%</strong> 显示和合计，恢复时间以周窗口为准。原始余量可在提示中查看。</p><p>额度为各账号最近一次上报的数据，能否调用还需结合账号状态。未同步数据不按零计算，重置到期后等待更新。</p><p>「重置额度」需二次确认，并消耗该账号 1 次可重置次数；普通刷新不会消耗次数。</p><p>密钥保存在当前浏览器中，刷新或重新打开后会自动查询。清空密钥输入框可删除保存记录。</p><p id="guide-connection"></p></div><button type="button" class="primary-button guide-done" id="guide-done">知道了</button></dialog>
+  <dialog id="quota-reset-dialog" aria-labelledby="quota-reset-title" aria-describedby="quota-reset-message"><div class="dialog-heading"><h2 id="quota-reset-title">重置账号额度</h2><button type="button" class="icon-button" id="quota-reset-close" aria-label="关闭重置窗口"><svg><use href="#i-close"/></svg></button></div><p class="quota-reset-account" id="quota-reset-account"></p><p class="quota-reset-message" id="quota-reset-message" role="status" aria-live="polite"></p><div class="quota-reset-actions"><button type="button" class="refresh-button" id="quota-reset-status" hidden>查询结果</button><button type="button" class="primary-button" id="quota-reset-confirm" hidden>确认消耗 1 次并重置</button></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,37 @@
+services:
+  meter:
+    container_name: sub2api-meter
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    image: sub2api-meter:local
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 192m
+    cpus: 0.50
+    ports:
+      - "127.0.0.1:3210:3210"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3210"
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the public Sub2API origin}
+      TRUSTED_PROXY_ADDRESS: ${TRUSTED_PROXY_ADDRESS:-127.0.0.1}
+      SUB2API_POOL_CONFIG: /run/secrets/config.json
+    volumes:
+      - ./secrets:/run/secrets:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    networks:
+      - meter_network
+
+networks:
+  meter_network:
+    external: true
+    name: ${METER_NETWORK:?Set METER_NETWORK to the existing Sub2API Docker network}

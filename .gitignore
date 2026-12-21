@@ -156,6 +156,10 @@ docs/screenshots/*
 !docs/screenshots/codex-referral-success.png
 .serena/
 .codex/
+
+# Meter deployment secrets
+meter/secrets/config.json
+meter/secrets/pgpass
 frontend/coverage/
 aicodex
 output/
