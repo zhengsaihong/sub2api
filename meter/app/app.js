@@ -1051,6 +1051,14 @@ function maybeAutoRefresh() {
   }
 }
 
+function removeCredentialQuery() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('api-key') && !url.searchParams.has('pool-alias')) return;
+  url.searchParams.delete('api-key');
+  url.searchParams.delete('pool-alias');
+  history.replaceState(history.state, document.title, url.pathname + url.search + url.hash);
+}
+
 function exportCsv() {
   if (state.source !== 'live' || !state.activeKey || $('#api-key').value.trim() !== state.activeKey) return;
   const accounts = filteredAccounts();
@@ -1181,6 +1189,7 @@ window.addEventListener('pageshow', (event) => {
 });
 setInterval(() => { if (!document.hidden) { renderCountdowns(); renderMeta(); } }, 15_000);
 setInterval(maybeAutoRefresh, 1000);
+removeCredentialQuery();
 showEmptyQuery();
 void restoreRememberedKey();
 readConfig();
