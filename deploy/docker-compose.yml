@@ -27,6 +27,8 @@ services:
         hard: 100000
     ports:
       - "${BIND_HOST:-0.0.0.0}:${SERVER_PORT:-8080}:8080"
+      # Meter is served by the same container and is reached by the reverse proxy.
+      - "${METER_BIND_HOST:-127.0.0.1}:${METER_PORT:-3210}:3210"
     volumes:
       # Data persistence (config.yaml will be auto-generated here)
       - sub2api_data:/app/data
@@ -37,6 +39,8 @@ services:
       # gateway.forced_codex_instructions_template_file at /app/data/codex-instructions.md.tmpl
       # in config.yaml.
       # - ./codex-instructions.md.tmpl:/app/data/codex-instructions.md.tmpl:ro
+      # Enable Meter only when this config and its pgpass file have been created.
+      # - ./meter/secrets:/run/secrets:ro
     environment:
       # =======================================================================
       # Auto Setup (REQUIRED for Docker deployment)
@@ -48,6 +52,9 @@ services:
       # =======================================================================
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT=8080
+      - METER_ENABLED=${METER_ENABLED:-false}
+      - SUB2API_POOL_CONFIG=${SUB2API_POOL_CONFIG:-/run/secrets/config.json}
+      - PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-}
       - SERVER_MODE=${SERVER_MODE:-release}
       - ENABLE_SERVER_TIMING=${ENABLE_SERVER_TIMING:-false}
       - MCP_PUBLIC_URL=${MCP_PUBLIC_URL:-}
