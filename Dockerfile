@@ -108,10 +108,6 @@ FROM ${POSTGRES_IMAGE} AS pg-client
 # -----------------------------------------------------------------------------
 FROM ${REAUTH_NODE_IMAGE} AS reauth-node
 
-# Runtime for the embedded Meter portal. The portal has no third-party Node
-# dependencies, so only the Node executable is copied into the final image.
-FROM ${NODE_IMAGE} AS meter-node
-
 FROM python:3.12-slim-bookworm AS reauth-runtime
 ARG TOSUB2_COMMIT=8548397e89bf80e508eda64a87e0d556d43abc84
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 curl \
@@ -153,8 +149,6 @@ RUN apk add --no-cache \
     ca-certificates \
     tzdata \
     su-exec \
-    libstdc++ \
-    libgcc \
     libpq \
     zstd-libs \
     lz4-libs \
@@ -180,8 +174,6 @@ WORKDIR /app
 COPY --from=backend-builder --chown=sub2api:sub2api /app/sub2api /app/sub2api
 COPY --from=backend-builder --chown=sub2api:sub2api /app/backend/resources /app/resources
 COPY --from=reauth-runtime-artifact --chown=sub2api:sub2api / /app/reauth-runtime/
-COPY --from=meter-node /usr/local/bin/node /usr/local/bin/node
-COPY --chown=sub2api:sub2api meter/app /app/meter
 
 # Create data directory
 RUN mkdir -p /app/data && chown sub2api:sub2api /app/data

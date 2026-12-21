@@ -20,19 +20,4 @@ if [ "${1#-}" != "$1" ]; then
     set -- /app/sub2api "$@"
 fi
 
-if [ "${METER_ENABLED:-true}" = "true" ] && [ -f /app/meter/server.mjs ] && [ -n "${SUB2API_POOL_CONFIG:-}" ]; then
-    /usr/local/bin/node /app/meter/server.mjs &
-    meter_pid=$!
-    "$@" &
-    app_pid=$!
-    trap 'kill "$meter_pid" "$app_pid" 2>/dev/null || true' INT TERM EXIT
-    while kill -0 "$meter_pid" 2>/dev/null && kill -0 "$app_pid" 2>/dev/null; do
-        sleep 1
-    done
-    kill "$meter_pid" "$app_pid" 2>/dev/null || true
-    wait "$meter_pid" 2>/dev/null || true
-    wait "$app_pid" 2>/dev/null || true
-    exit 1
-fi
-
 exec "$@"

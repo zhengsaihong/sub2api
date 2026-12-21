@@ -39,35 +39,8 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (character) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const maskKey = (key) => '••••••••' + key.slice(-4);
 const setText = (selector, value) => { $(selector).textContent = value; };
-const REMEMBERED_KEY_STORAGE = 'qinglan-meter:last-key:v1';
-function rememberPoolKey(entry) {
-  if (!validPoolKey(entry?.key)) return;
-  try {
-    window.localStorage.setItem(REMEMBERED_KEY_STORAGE, JSON.stringify({ version: 1, key: entry.key, alias: entry.alias }));
-    setText('#key-hint', '密钥保存在此浏览器，清空输入可删除');
-  } catch {
-    setText('#key-hint', '浏览器未允许保存密钥，关闭后需重新输入');
-  }
-}
-function forgetRememberedKey() {
-  try { window.localStorage.removeItem(REMEMBERED_KEY_STORAGE); } catch {}
-}
-function restoreRememberedKey() {
-  let saved;
-  try {
-    const raw = window.localStorage.getItem(REMEMBERED_KEY_STORAGE);
-    if (!raw) return;
-    if (raw.length > 4096) throw new Error('Invalid saved key');
-    saved = JSON.parse(raw);
-    if (saved?.version !== 1 || !validPoolKey(saved.key) || typeof saved.alias !== 'string' || saved.alias.length > 80) {
-      throw new Error('Invalid saved key');
-    }
-  } catch { forgetRememberedKey(); return; }
-  $('#api-key').value = saved.key;
-  $('#pool-alias').value = saved.alias;
-  resetKeyVisibility();
-  return queryPool(saved.key);
-}
+// Remove credentials retained by the former standalone portal.
+try { window.localStorage.removeItem('qinglan-meter:last-key:v1'); } catch {}
 function dateTime(value) {
   if (!value) return '未提供';
   const date = new Date(value);
@@ -131,7 +104,6 @@ function switchPool(id) {
   workspace.setActive(id);
   $('#api-key').value = entry.key;
   $('#pool-alias').value = entry.alias;
-  rememberPoolKey(entry);
   resetKeyVisibility();
   resetFilters();
   displayPoolEntry(entry);
@@ -189,7 +161,7 @@ function removePool(id) {
   if (wasActive) {
     const next = workspace.active;
     if (next) switchPool(next.id);
-    else { forgetRememberedKey(); showEmptyQuery(); }
+    else showEmptyQuery();
   }
   renderWorkspace();
 }
@@ -945,7 +917,7 @@ async function queryPool(key, { automatic = false, background = false, entry: re
   const timeout = setTimeout(() => controller.abort(), 16_000);
   try {
     const response = await fetch(new URL('./api/pool', import.meta.url), {
-      headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
+      headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, redirect: 'error',
       credentials: 'omit', cache: 'no-store', signal: controller.signal,
     });
     if (queryId !== entry.queryId || workspace.get(entry.id) !== entry) return;
@@ -1051,14 +1023,6 @@ function maybeAutoRefresh() {
   }
 }
 
-function removeCredentialQuery() {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has('api-key') && !url.searchParams.has('pool-alias')) return;
-  url.searchParams.delete('api-key');
-  url.searchParams.delete('pool-alias');
-  history.replaceState(history.state, document.title, url.pathname + url.search + url.hash);
-}
-
 function exportCsv() {
   if (state.source !== 'live' || !state.activeKey || $('#api-key').value.trim() !== state.activeKey) return;
   const accounts = filteredAccounts();
@@ -1088,18 +1052,15 @@ $('#key-form').addEventListener('submit', (event) => {
 });
 $('#api-key').addEventListener('input', () => {
   // Leave other pools and their submitted resets intact while a new key is typed.
-  forgetRememberedKey();
   showEmptyQuery({ clearInput: false });
 });
 $('#pool-alias').addEventListener('change', () => {
   if (!workspace.active || $('#api-key').value.trim() !== workspace.active.key) return;
   workspace.rename(workspace.activeId, $('#pool-alias').value);
-  rememberPoolKey(workspace.active);
   renderMeta(); renderWorkspace();
 });
 $('#add-pool').addEventListener('click', () => {
   savePoolEntry();
-  forgetRememberedKey();
   showEmptyQuery({ clearInput: true });
   $('#api-key').focus();
   notify('请输入新的 API 密钥，可为它设置号池名称。');
@@ -1172,8 +1133,7 @@ dialog.addEventListener('click', (event) => {
 });
 document.addEventListener('visibilitychange', () => { renderMeta(); if (!document.hidden) { renderCountdowns(); maybeAutoRefresh(); } });
 window.addEventListener('online', () => { void readConfig(); });
-// Clear response/reset state before back/forward-cache retention; restore only
-// the remembered key and query fresh data when the page is shown again.
+// Clear response/reset state before back/forward-cache retention.
 window.addEventListener('pagehide', () => {
   closeQuotaReset(true);
   workspace.clear();
@@ -1185,11 +1145,9 @@ window.addEventListener('pagehide', () => {
   showEmptyQuery();
 });
 window.addEventListener('pageshow', (event) => {
-  if (event.persisted) { showEmptyQuery(); void restoreRememberedKey(); }
+  if (event.persisted) showEmptyQuery();
 });
 setInterval(() => { if (!document.hidden) { renderCountdowns(); renderMeta(); } }, 15_000);
 setInterval(maybeAutoRefresh, 1000);
-removeCredentialQuery();
 showEmptyQuery();
-void restoreRememberedKey();
 readConfig();
