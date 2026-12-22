@@ -18,9 +18,10 @@ const (
 
 // OpenAITwoFAEntry holds parsed credentials for a single login attempt.
 type OpenAITwoFAEntry struct {
-	Email     string
-	Password  string
-	MFASecret string
+	Email        string
+	Password     string
+	MFASecret    string
+	EmailCodeURL string
 }
 
 // ValidateOpenAITwoFAEntry returns a user-visible error when an entry is malformed.
@@ -34,10 +35,19 @@ func ValidateOpenAITwoFAEntry(e OpenAITwoFAEntry) error {
 	if strings.TrimSpace(e.MFASecret) == "" {
 		return errors.New("TOTP secret required")
 	}
+	if rawURL := strings.TrimSpace(e.EmailCodeURL); rawURL != "" {
+		if len(rawURL) > 2048 {
+			return errors.New("email code URL is too long")
+		}
+		if _, err := ValidateOpenAIOAuthReauthURL(rawURL); err != nil {
+			return errors.New("email code URL must use HTTPS without credentials or fragments")
+		}
+	}
 	return nil
 }
 
-// ParseOpenAITwoFALines parses a multi-line string of "email----password----totp" entries.
+// ParseOpenAITwoFALines parses "email----password----totp" entries and an
+// optional fourth email-code URL field.
 // Lines are separated by newlines; separator may be "----" or ",".
 // Duplicate emails and malformed lines are rejected.
 func ParseOpenAITwoFALines(content string) ([]OpenAITwoFAEntry, error) {
@@ -52,14 +62,18 @@ func ParseOpenAITwoFALines(content string) ([]OpenAITwoFAEntry, error) {
 		if !strings.Contains(line, sep) {
 			sep = ","
 		}
-		parts := strings.SplitN(line, sep, 3)
-		if len(parts) != 3 {
-			return nil, fmt.Errorf("line %d: expected format email----password----totp_secret", lineNum+1)
+		parts := strings.SplitN(line, sep, 4)
+		if len(parts) < 3 || len(parts) > 4 {
+			return nil, fmt.Errorf("line %d: expected format email----password----totp_secret[----email_code_url]", lineNum+1)
 		}
 		e := OpenAITwoFAEntry{
-			Email:     strings.ToLower(strings.TrimSpace(parts[0])),
-			Password:  strings.TrimSpace(parts[1]),
-			MFASecret: strings.TrimSpace(parts[2]),
+			Email:        strings.ToLower(strings.TrimSpace(parts[0])),
+			Password:     strings.TrimSpace(parts[1]),
+			MFASecret:    strings.TrimSpace(parts[2]),
+			EmailCodeURL: "",
+		}
+		if len(parts) == 4 {
+			e.EmailCodeURL = strings.TrimSpace(parts[3])
 		}
 		if err := ValidateOpenAITwoFAEntry(e); err != nil {
 			return nil, fmt.Errorf("line %d (%s): %w", lineNum+1, e.Email, err)

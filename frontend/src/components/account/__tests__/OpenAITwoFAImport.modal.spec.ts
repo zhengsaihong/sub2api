@@ -245,6 +245,59 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     expect(startOpenAITwoFAImportMock.mock.calls[0][0].content).toBe(failedLine)
   })
 
+  it('accepts an optional email code URL and explains phone verification failures', async () => {
+    startOpenAITwoFAImportMock.mockClear()
+    const wrapper = mountModal()
+    await clickByText(wrapper, 'OpenAI')
+    await flushPromises()
+    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    const line = 'mail@example.invalid----mail-password----MAILSECRET----https://mail.example.invalid/getcode?id=mail%40example.invalid'
+    await wrapper.get('#two-fa-credentials').setValue(line)
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(1)
+    expect(startOpenAITwoFAImportMock.mock.calls[0][0].content).toBe(line)
+
+    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
+      id: 'batch-1',
+      status: 'finished',
+      created_at: '',
+      tasks: [{
+        index: 0,
+        email: 'mail@example.invalid',
+        status: 'failed',
+        message: 'phone_verification_required',
+      }],
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.phoneVerificationRequired')
+  })
+
+  it('rejects a non-HTTPS email code URL before starting', async () => {
+    startOpenAITwoFAImportMock.mockClear()
+    const wrapper = mountModal()
+    await clickByText(wrapper, 'OpenAI')
+    await flushPromises()
+    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    await wrapper.get('#two-fa-credentials').setValue(
+      'mail@example.invalid----mail-password----MAILSECRET----http://mail.example.invalid/getcode'
+    )
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(startOpenAITwoFAImportMock).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('email code URL must use HTTPS')
+  })
+
   it('moves back to the regular OAuth form when OAuth is selected', async () => {
     const wrapper = mountModal()
 

@@ -224,18 +224,18 @@ export default {
         upstream: 'Upstream',
         upstreamDesc: 'Connect via Base URL + API Key',
         twoFaLogin: '2FA Login Import',
-        twoFaLoginDesc: 'Batch login with email + password + TOTP'
+        twoFaLoginDesc: 'Batch login with email + password + TOTP, with an optional email code API'
       },
       twoFaImport: {
-        title: 'Account credentials (email----password----TOTP secret, one per line)',
-        placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP",
-        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported), up to 100 entries and 3 concurrent logins. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
+        title: 'Account credentials (email----password----TOTP secret[----email code API URL], one per line)',
+        placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
+        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported); optionally add an HTTPS email code API URL as the fourth field. It is queried only when the login requests an email verification code. Up to 100 entries and 3 concurrent logins. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
         start: 'Login and Import',
         retry: 'Continue Incomplete Records',
         stop: 'Stop Watching',
         resume: 'Resume Progress',
         importAnother: 'Import Another Batch',
-        invalidBatch: 'Invalid input: each line must be email----password----TOTP secret',
+        invalidBatch: 'Invalid input: each line must be email----password----TOTP secret, with an optional HTTPS email code API URL as the fourth field',
         startFailed: 'Failed to start batch import',
         endpointNotConfigured: 'The 2FA login endpoint is not configured on the server. Set OPENAI_TWO_FA_LOGIN_ENDPOINT and restart.',
         states: {
@@ -246,6 +246,15 @@ export default {
           skipped: 'Skipped (already exists)',
           failed: 'Login incomplete; retry and check credentials and the login service',
           import_failed: 'Login completed, but account import or Credential Operations enrollment failed; check settings and retry'
+        },
+        messages: {
+          emailVerificationRequired: 'This account requires an email verification code. Add its HTTPS code API URL as the fourth credential field and retry.',
+          emailCodeRequestFailed: 'The email code API request failed. Check that the fourth-field URL is reachable.',
+          emailCodeTimeout: 'Timed out waiting for the new email verification code. Confirm that the API returns the latest code.',
+          emailCodeRejected: 'The email verification code was rejected. Confirm that the API returns the latest code for this login.',
+          phoneVerificationRequired: 'This account requires phone verification. It cannot be completed automatically; finish phone verification in the official login page and retry.',
+          unsupportedVerificationRequired: 'This account reached an additional verification type that is not supported automatically. Complete it in the official login page and retry.',
+          humanVerificationRequired: 'This account requires a human or security verification. Complete it in the official login page and retry.'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',

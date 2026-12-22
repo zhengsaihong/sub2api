@@ -74,7 +74,8 @@ export async function getOpenAITwoFAImportConfig(): Promise<{ enabled: boolean }
 }
 
 /** Parse a multi-line credential string into individual entries for preview.
- *  Lines must be: email----password----totp_secret  (or comma-separated).
+ *  Lines must be: email----password----totp_secret[----email_code_url]
+ *  (or comma-separated).
  *  Throws on bad input so the UI can show an inline validation error.
  */
 export function parseOpenAITwoFAText(raw: string): Array<{ email: string }> {
@@ -86,12 +87,40 @@ export function parseOpenAITwoFAText(raw: string): Array<{ email: string }> {
   const seen = new Set<string>()
   return lines.map((line, i) => {
     const sep = line.includes('----') ? '----' : ','
-    const parts = line.split(sep)
-    if (parts.length !== 3) throw new Error(`line ${i + 1}: expected email${sep}password${sep}totp`)
+    const parts: string[] = []
+    let remainder = line
+    for (let index = 0; index < 3; index += 1) {
+      const separatorIndex = remainder.indexOf(sep)
+      if (separatorIndex < 0) break
+      parts.push(remainder.slice(0, separatorIndex))
+      remainder = remainder.slice(separatorIndex + sep.length)
+    }
+    parts.push(remainder)
+    if (parts.length < 3 || parts.length > 4) {
+      throw new Error(`line ${i + 1}: expected email${sep}password${sep}totp[${sep}email_code_url]`)
+    }
     const email = parts[0].trim().toLowerCase()
     if (!email.includes('@')) throw new Error(`line ${i + 1}: invalid email`)
     if (!parts[1].trim()) throw new Error(`line ${i + 1}: password required`)
     if (!parts[2].trim()) throw new Error(`line ${i + 1}: TOTP secret required`)
+    if (parts.length === 4) {
+      const rawURL = parts[3].trim()
+      let parsedURL: URL
+      try {
+        parsedURL = new URL(rawURL)
+      } catch {
+        throw new Error(`line ${i + 1}: invalid email code URL`)
+      }
+      if (
+        parsedURL.protocol !== 'https:' ||
+        !parsedURL.hostname ||
+        parsedURL.username ||
+        parsedURL.password ||
+        parsedURL.hash
+      ) {
+        throw new Error(`line ${i + 1}: email code URL must use HTTPS without credentials or fragments`)
+      }
+    }
     if (seen.has(email)) throw new Error(`line ${i + 1}: duplicate email ${email}`)
     seen.add(email)
     return { email }

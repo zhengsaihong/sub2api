@@ -46,9 +46,17 @@
       <li
         v-for="row in rows"
         :key="row.email"
-        class="flex items-center justify-between gap-4 text-sm"
+        class="flex items-start justify-between gap-4 text-sm"
       >
-        <span class="min-w-0 truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
+        <div class="min-w-0">
+          <span class="block truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
+          <small
+            v-if="row.message"
+            class="mt-1 block text-xs leading-5 text-red-600 dark:text-red-400"
+          >
+            {{ statusMessage(row.message) }}
+          </small>
+        </div>
         <span class="shrink-0" :class="statusClass(row.status)">
           {{ t(`admin.accounts.twoFaImport.states.${row.status}`) }}
         </span>
@@ -172,6 +180,21 @@ function statusClass(status: OpenAITwoFATaskStatus) {
     'text-amber-600 dark:text-amber-400': status === 'skipped',
     'text-red-600 dark:text-red-400': status === 'failed' || status === 'import_failed',
   }
+}
+
+const statusMessageKeys: Record<string, string> = {
+  email_verification_required: 'admin.accounts.twoFaImport.messages.emailVerificationRequired',
+  email_code_request_failed: 'admin.accounts.twoFaImport.messages.emailCodeRequestFailed',
+  email_code_timeout: 'admin.accounts.twoFaImport.messages.emailCodeTimeout',
+  email_code_rejected: 'admin.accounts.twoFaImport.messages.emailCodeRejected',
+  phone_verification_required: 'admin.accounts.twoFaImport.messages.phoneVerificationRequired',
+  unsupported_verification_required: 'admin.accounts.twoFaImport.messages.unsupportedVerificationRequired',
+  human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired',
+}
+
+function statusMessage(message: string) {
+  const key = statusMessageKeys[message.trim().toLowerCase()]
+  return key ? t(key) : message
 }
 
 async function run() {
