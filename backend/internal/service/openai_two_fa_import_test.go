@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,19 +17,22 @@ import (
 )
 
 func TestParseOpenAITwoFALinesValid(t *testing.T) {
-	content := "user1@example.com----pass1----JBSWY3DPEHPK3PXP\nuser2@example.com,pwd2,ABCDEF234567\n\n"
+	content := "user1@example.com----pass1----JBSWY3DPEHPK3PXP\nuser2@example.com,pwd2,ABCDEF234567\nuser3@example.com----pass3----SECRET3----https://mail.example.test/getcode?id=user3@example.com\n\n"
 	entries, err := ParseOpenAITwoFALines(content)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(entries))
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(entries))
 	}
 	if entries[0].Email != "user1@example.com" || entries[0].Password != "pass1" || entries[0].MFASecret != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("entry 0 mismatch: %+v", entries[0])
 	}
 	if entries[1].Email != "user2@example.com" || entries[1].MFASecret != "ABCDEF234567" {
 		t.Fatalf("entry 1 mismatch: %+v", entries[1])
+	}
+	if entries[2].EmailCodeURL != "https://mail.example.test/getcode?id=user3@example.com" {
+		t.Fatalf("entry 2 email code URL mismatch: %+v", entries[2])
 	}
 }
 
@@ -40,6 +44,8 @@ func TestParseOpenAITwoFALinesRejectsMalformedAndDuplicates(t *testing.T) {
 		{"missing_totp", "user@example.com----pass"},
 		{"missing_password", "user@example.com----------secret"},
 		{"bad_email", "not-an-email----pass----secret"},
+		{"bad_email_code_url", "user@example.com----pass----secret----http://mail.example.test/code"},
+		{"email_code_url_credentials", "user@example.com----pass----secret----https://user:pass@mail.example.test/code"},
 		{"duplicate", "user@example.com----a----s1\nuser@example.com----b----s2"},
 		{"empty", "   \n\n"},
 	}
@@ -181,14 +187,14 @@ func TestParseTwoFALoginEventVariants(t *testing.T) {
 			"credential": map[string]any{"access_token": "at", "refresh_token": "rt"},
 		},
 	})
-	if result == nil || result["access_token"] != "at" {
+	if result == nil || result.Credential == nil || result.Credential["access_token"] != "at" {
 		t.Fatalf("result payload not parsed: %+v", result)
 	}
 
 	direct := parseEventLine(t, map[string]any{
 		"credential": map[string]any{"access_token": "at2", "id_token": "idt"},
 	})
-	if direct == nil || direct["access_token"] != "at2" {
+	if direct == nil || direct.Credential == nil || direct.Credential["access_token"] != "at2" {
 		t.Fatalf("direct credential not parsed: %+v", direct)
 	}
 
@@ -197,23 +203,39 @@ func TestParseTwoFALoginEventVariants(t *testing.T) {
 		t.Fatal("progress event must not yield a credential")
 	}
 
-	errLine := parseEventLine(t, map[string]any{
+	challenge := parseEventLine(t, map[string]any{
+		"type": "result",
+		"payload": map[string]any{
+			"status": "challenge_required",
+			"challenge": map[string]any{
+				"id":     "challenge-1",
+				"type":   "email_otp",
+				"reason": "web_required",
+			},
+		},
+	})
+	if challenge == nil || challenge.Challenge == nil ||
+		challenge.Challenge.ID != "challenge-1" || challenge.Challenge.Type != "email_otp" {
+		t.Fatalf("challenge not parsed: %+v", challenge)
+	}
+
+	raw, _ := json.Marshal(map[string]any{
 		"type":    "result",
 		"payload": map[string]any{"error": map[string]any{"code": "invalid_password"}},
 	})
-	if errLine != nil {
-		t.Fatal("error result must not yield a credential")
+	if _, err := parseTwoFALoginEvent(raw); !errors.Is(err, errTwoFALoginRejected) {
+		t.Fatalf("error result must be rejected, got %v", err)
 	}
 }
 
-func parseEventLine(t *testing.T, event map[string]any) map[string]any {
+func parseEventLine(t *testing.T, event map[string]any) *twoFAReloginOutcome {
 	t.Helper()
 	raw, err := json.Marshal(event)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	cred, _ := parseTwoFALoginEvent(raw)
-	return cred
+	outcome, _ := parseTwoFALoginEvent(raw)
+	return outcome
 }
 
 func newTwoFATestService(t *testing.T, handler http.Handler) *OpenAITwoFAImportService {
@@ -309,6 +331,145 @@ func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 	}
 	if _, ok := svc.Get(batch.ID); !ok {
 		t.Fatal("batch should still be cached before TTL expiry")
+	}
+}
+
+func TestOpenAITwoFAImportLoginFetchesNewEmailCodeAfterChallenge(t *testing.T) {
+	email := "email-code@example.invalid"
+	var mu sync.Mutex
+	challengeStarted := false
+	resumeSeen := false
+	otpServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		var code string
+		mu.Lock()
+		if challengeStarted {
+			code = "654321"
+		} else {
+			code = "111111"
+		}
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "code": code, "kind": "code"})
+	}))
+	t.Cleanup(otpServer.Close)
+
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode login request: %v", err)
+			return
+		}
+		if _, ok := body["email_code_url"]; ok {
+			t.Error("email code URL must be fetched by sub2api, not forwarded to Session Studio")
+		}
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		switch body["action"] {
+		case "start":
+			mu.Lock()
+			challengeStarted = true
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"type": "result",
+				"payload": map[string]any{
+					"status": "challenge_required",
+					"challenge": map[string]any{
+						"id":     "mail-challenge-1",
+						"type":   "email_otp",
+						"reason": "web_required",
+					},
+				},
+			})
+		case "resume":
+			mu.Lock()
+			resumeSeen = true
+			mu.Unlock()
+			if body["challenge_id"] != "mail-challenge-1" || body["email_code"] != "654321" {
+				t.Errorf("resume body = %#v, want latest email code", body)
+			}
+			idToken := twoFATestIDToken(email, []string{openai.ClientID}, time.Now().Add(time.Hour))
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"type": "result",
+				"payload": map[string]any{
+					"credential": map[string]any{
+						"access_token": "at", "refresh_token": "rt", "id_token": idToken,
+					},
+				},
+			})
+		default:
+			t.Errorf("unexpected action %v", body["action"])
+		}
+	}))
+	svc.emailCodeClient = otpServer.Client()
+
+	credential, err := svc.login(context.Background(), OpenAITwoFAEntry{
+		Email:        email,
+		Password:     "synthetic-password",
+		MFASecret:    "JBSWY3DPEHPK3PXP",
+		EmailCodeURL: otpServer.URL + "/getcode?id=email-code%40example.invalid",
+	}, "")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if credential["access_token"] != "at" || credential["refresh_token"] != "rt" {
+		t.Fatalf("unexpected credential: %+v", credential)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !challengeStarted || !resumeSeen {
+		t.Fatalf("challenge/resume flow not completed: started=%v resumed=%v", challengeStarted, resumeSeen)
+	}
+}
+
+func TestOpenAITwoFAImportLoginExplainsMissingEmailCodeURL(t *testing.T) {
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"type": "result",
+			"payload": map[string]any{
+				"status": "challenge_required",
+				"challenge": map[string]any{
+					"id": "mail-challenge-1", "type": "email_otp", "reason": "web_required",
+				},
+			},
+		})
+	}))
+
+	_, err := svc.login(context.Background(), OpenAITwoFAEntry{
+		Email: "missing-url@example.invalid", Password: "pw", MFASecret: "sec",
+	}, "")
+	if err == nil || err.Error() != "email_verification_required" {
+		t.Fatalf("error = %v, want email_verification_required", err)
+	}
+}
+
+func TestOpenAITwoFAImportLoginReportsPhoneVerification(t *testing.T) {
+	for _, challengeType := range []string{"phone_number", "phone_otp"} {
+		t.Run(challengeType, func(t *testing.T) {
+			svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"type": "result",
+					"payload": map[string]any{
+						"status": "challenge_required",
+						"challenge": map[string]any{
+							"id": "phone-challenge-1", "type": challengeType,
+						},
+					},
+				})
+			}))
+			_, err := svc.login(context.Background(), OpenAITwoFAEntry{
+				Email: "phone@example.invalid", Password: "pw", MFASecret: "sec",
+			}, "")
+			if err == nil || err.Error() != "phone_verification_required" {
+				t.Fatalf("error = %v, want phone_verification_required", err)
+			}
+		})
+	}
+}
+
+func TestExtractTwoFAEmailCodeFromNestedJSON(t *testing.T) {
+	code, ok := extractTwoFAEmailCode([]byte(`{"ok":true,"data":{"email_code":"051312"}}`))
+	if !ok || code != "051312" {
+		t.Fatalf("code = %q, ok = %v", code, ok)
 	}
 }
 

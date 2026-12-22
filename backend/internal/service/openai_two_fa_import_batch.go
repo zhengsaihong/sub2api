@@ -23,12 +23,26 @@ import (
 
 const defaultOpenAITwoFALoginEndpoint = "https://session.ameng2027.xyz/api/v1/relogin"
 
+const (
+	twoFAEmailCodeBaselineTimeout  = 5 * time.Second
+	twoFAEmailCodeRequestTimeout   = 10 * time.Second
+	twoFAEmailCodePollInterval     = 2 * time.Second
+	twoFAEmailCodeWaitTimeout      = 90 * time.Second
+	twoFAEmailCodeMaxResponseBytes = 64 << 10
+	twoFAEmailCodeMaxAttempts      = 3
+)
+
 // OpenAITwoFAImportService coordinates batch login jobs directly against the
 // configured Session Studio-compatible first-login service.
 type OpenAITwoFAImportService struct {
-	endpoint  string
-	authToken string // optional bearer token for OPENAI_TWO_FA_LOGIN_TOKEN
-	client    *http.Client
+	endpoint                 string
+	authToken                string // optional bearer token for OPENAI_TWO_FA_LOGIN_TOKEN
+	client                   *http.Client
+	emailCodeClient          *http.Client
+	emailCodeBaselineTimeout time.Duration
+	emailCodeRequestTimeout  time.Duration
+	emailCodePollInterval    time.Duration
+	emailCodeWaitTimeout     time.Duration
 
 	mu      sync.Mutex
 	batches map[string]*openAITwoFABatchState
@@ -69,10 +83,29 @@ func NewOpenAITwoFAImportService() *OpenAITwoFAImportService {
 	}
 	authToken := strings.TrimSpace(os.Getenv("OPENAI_TWO_FA_LOGIN_TOKEN"))
 	return &OpenAITwoFAImportService{
-		endpoint:  endpoint,
-		authToken: authToken,
-		client:    &http.Client{Timeout: twoFALoginRequestTimeout},
-		batches:   make(map[string]*openAITwoFABatchState),
+		endpoint:                 endpoint,
+		authToken:                authToken,
+		client:                   &http.Client{Timeout: twoFALoginRequestTimeout},
+		emailCodeClient:          newTwoFAEmailCodeClient(),
+		emailCodeBaselineTimeout: twoFAEmailCodeBaselineTimeout,
+		emailCodeRequestTimeout:  twoFAEmailCodeRequestTimeout,
+		emailCodePollInterval:    twoFAEmailCodePollInterval,
+		emailCodeWaitTimeout:     twoFAEmailCodeWaitTimeout,
+		batches:                  make(map[string]*openAITwoFABatchState),
+	}
+}
+
+func newTwoFAEmailCodeClient() *http.Client {
+	return &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 3 {
+				return errors.New("too many email code URL redirects")
+			}
+			if _, err := ValidateOpenAIOAuthReauthURL(req.URL.String()); err != nil {
+				return errors.New("email code URL redirect is invalid")
+			}
+			return nil
+		},
 	}
 }
 
@@ -274,23 +307,86 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 	}
 }
 
-// login performs the HTTP exchange with the external login worker using the
-// relogin protocol: POST {action:start,...} and read streaming NDJSON events
-// until a result payload containing an OAuth credential appears.
+// login performs the HTTP exchange with Session Studio using its relogin
+// protocol. A password/TOTP login may transition to an email-code challenge;
+// when a fourth credential field is present, the verification code is fetched
+// directly from that URL and submitted through the resume action.
 func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
 	_ = loginProxyURL // Session Studio first-login uses the service-side egress.
-	parsedEndpoint, err := url.Parse(s.endpoint)
-	if err != nil || parsedEndpoint.Scheme != "https" || parsedEndpoint.Host == "" {
-		return nil, errors.New("login_service_unreachable")
+	baselineCode := ""
+	if entry.EmailCodeURL != "" {
+		baselineCode = s.baselineEmailCode(ctx, entry.EmailCodeURL)
 	}
-	origin := parsedEndpoint.Scheme + "://" + parsedEndpoint.Host
-	requestBody := map[string]any{
+	outcome, err := s.requestTwoFALogin(ctx, map[string]any{
 		"action":     "start",
 		"email":      entry.Email,
 		"auth_mode":  "password_2fa",
 		"password":   entry.Password,
 		"mfa_secret": entry.MFASecret,
+	})
+	if err != nil {
+		return nil, err
 	}
+
+	seenCodes := make(map[string]bool)
+	if baselineCode != "" {
+		seenCodes[baselineCode] = true
+	}
+	for attempt := 0; outcome.Challenge != nil; attempt++ {
+		challenge := outcome.Challenge
+		challengeType := strings.ToLower(strings.TrimSpace(challenge.Type))
+		if strings.Contains(challengeType, "phone") {
+			return nil, errors.New("phone_verification_required")
+		}
+		if challengeType != "email_otp" {
+			return nil, errors.New("unsupported_verification_required")
+		}
+		if entry.EmailCodeURL == "" {
+			return nil, errors.New("email_verification_required")
+		}
+		if attempt >= twoFAEmailCodeMaxAttempts {
+			return nil, errors.New("email_code_rejected")
+		}
+		code, waitErr := s.waitForEmailCode(ctx, entry.EmailCodeURL, seenCodes)
+		if waitErr != nil {
+			return nil, waitErr
+		}
+		seenCodes[code] = true
+		outcome, err = s.requestTwoFALogin(ctx, map[string]any{
+			"action":       "resume",
+			"challenge_id": challenge.ID,
+			"email_code":   code,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if outcome.Credential == nil {
+		return nil, errors.New("login_no_result")
+	}
+	if err := validateTwoFALoginCredential(entry.Email, outcome.Credential); err != nil {
+		return nil, err
+	}
+	return outcome.Credential, nil
+}
+
+type twoFAChallenge struct {
+	ID     string
+	Type   string
+	Reason string
+}
+
+type twoFAReloginOutcome struct {
+	Credential map[string]any
+	Challenge  *twoFAChallenge
+}
+
+func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any) (*twoFAReloginOutcome, error) {
+	parsedEndpoint, err := url.Parse(s.endpoint)
+	if err != nil || parsedEndpoint.Scheme != "https" || parsedEndpoint.Host == "" {
+		return nil, errors.New("login_service_unreachable")
+	}
+	origin := parsedEndpoint.Scheme + "://" + parsedEndpoint.Host
 	body, err := json.Marshal(requestBody)
 	if err != nil {
 		return nil, errors.New("build_request_failed")
@@ -324,13 +420,15 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
-			if credential, perr := parseTwoFALoginEvent(line); perr == nil && credential != nil {
-				if verr := validateTwoFALoginCredential(entry.Email, credential); verr != nil {
-					return nil, verr
+			outcome, parseErr := parseTwoFALoginEvent(line)
+			if parseErr != nil {
+				if errors.Is(parseErr, errTwoFALoginRejected) {
+					return nil, normalizeTwoFARejection(parseErr)
 				}
-				return credential, nil
-			} else if perr != nil && errors.Is(perr, errTwoFALoginRejected) {
-				return nil, perr
+				return nil, errors.New("login_read_error")
+			}
+			if outcome != nil {
+				return outcome, nil
 			}
 		}
 		if err != nil {
@@ -345,9 +443,9 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 
 var errTwoFALoginRejected = errors.New("login_rejected")
 
-// parseTwoFALoginEvent decodes one NDJSON line and returns a sanitized
-// credential when the line carries a successful result payload.
-func parseTwoFALoginEvent(line []byte) (map[string]any, error) {
+// parseTwoFALoginEvent decodes one NDJSON line and returns either a sanitized
+// credential or an interactive verification challenge.
+func parseTwoFALoginEvent(line []byte) (*twoFAReloginOutcome, error) {
 	var event struct {
 		Type       string         `json:"type"`
 		Status     string         `json:"status"`
@@ -359,12 +457,24 @@ func parseTwoFALoginEvent(line []byte) (map[string]any, error) {
 	}
 
 	if cred := credentialFromTwoFAEvent(event.Credential, event.Payload); cred != nil {
-		return cred, nil
+		return &twoFAReloginOutcome{Credential: cred}, nil
 	}
 
 	if event.Type == "result" || event.Type == "error" {
-		if detail := twoFAEventErrorDetail(event.Payload); detail != "" {
-			return nil, fmt.Errorf("%w: %s", errTwoFALoginRejected, detail)
+		if strings.EqualFold(twoFAStringValue(event.Payload["status"]), "challenge_required") {
+			challengeRaw, _ := event.Payload["challenge"].(map[string]any)
+			challenge := &twoFAChallenge{
+				ID:     twoFAStringValue(challengeRaw["id"]),
+				Type:   twoFAStringValue(challengeRaw["type"]),
+				Reason: twoFAStringValue(challengeRaw["reason"]),
+			}
+			if challenge.ID == "" || challenge.Type == "" {
+				return nil, fmt.Errorf("%w: invalid_challenge", errTwoFALoginRejected)
+			}
+			return &twoFAReloginOutcome{Challenge: challenge}, nil
+		}
+		if code := twoFAEventErrorCode(event.Payload); code != "" {
+			return nil, fmt.Errorf("%w: %s", errTwoFALoginRejected, code)
 		}
 		return nil, errTwoFALoginRejected
 	}
@@ -441,25 +551,198 @@ func validateTwoFALoginCredential(expectedEmail string, credential map[string]an
 	return errors.New("login_provider_mismatch")
 }
 
-func twoFAEventErrorDetail(payload map[string]any) string {
+func twoFAEventErrorCode(payload map[string]any) string {
 	if payload == nil {
 		return ""
 	}
-	if detail, ok := payload["detail"].(string); ok && detail != "" {
-		return detail
-	}
-	if errMsg, ok := payload["error"].(string); ok && errMsg != "" {
-		return errMsg
-	}
 	if errMap, ok := payload["error"].(map[string]any); ok {
-		if code, ok := errMap["code"].(string); ok && code != "" {
+		if code := safeTwoFAErrorToken(twoFAStringValue(errMap["code"])); code != "" {
 			return code
 		}
-		if msg, ok := errMap["message"].(string); ok && msg != "" {
-			return msg
+		if code := safeTwoFAErrorToken(twoFAStringValue(errMap["detail"])); code != "" {
+			return code
+		}
+	}
+	for _, key := range []string{"code", "detail", "error", "reason"} {
+		if code := safeTwoFAErrorToken(twoFAStringValue(payload[key])); code != "" {
+			return code
 		}
 	}
 	return ""
+}
+
+func twoFAStringValue(value any) string {
+	text, _ := value.(string)
+	return strings.TrimSpace(text)
+}
+
+func safeTwoFAErrorToken(raw string) string {
+	token := strings.ToLower(strings.TrimSpace(raw))
+	if token == "" || len(token) > 80 {
+		return ""
+	}
+	for _, char := range token {
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' && char != '-' {
+			return ""
+		}
+	}
+	return token
+}
+
+func normalizeTwoFARejection(err error) error {
+	code := strings.TrimSpace(strings.TrimPrefix(err.Error(), errTwoFALoginRejected.Error()))
+	code = strings.TrimSpace(strings.TrimPrefix(code, ":"))
+	if strings.Contains(code, "phone") {
+		return errors.New("phone_verification_required")
+	}
+	switch code {
+	case "email_code_invalid", "email_code_expired", "email_code_failed",
+		"email_otp_incorrect", "email_otp_expired", "email_otp_verification_failed",
+		"wrong_email_otp_code":
+		return errors.New("email_code_rejected")
+	case "security_challenge", "security_challenge_required",
+		"human_verification", "human_verification_required":
+		return errors.New("human_verification_required")
+	default:
+		return err
+	}
+}
+
+func (s *OpenAITwoFAImportService) baselineEmailCode(ctx context.Context, rawURL string) string {
+	requestCtx, cancel := context.WithTimeout(ctx, s.emailCodeBaselineTimeout)
+	defer cancel()
+	code, err := s.fetchEmailCodeOnce(requestCtx, rawURL)
+	if err != nil {
+		return ""
+	}
+	return code
+}
+
+func (s *OpenAITwoFAImportService) waitForEmailCode(ctx context.Context, rawURL string, seen map[string]bool) (string, error) {
+	deadline := time.Now().Add(s.emailCodeWaitTimeout)
+	failures := 0
+	for {
+		code, err := s.fetchEmailCodeOnce(ctx, rawURL)
+		if err == nil {
+			failures = 0
+			if code != "" && !seen[code] {
+				return code, nil
+			}
+		} else {
+			failures++
+			if failures >= 5 {
+				return "", errors.New("email_code_request_failed")
+			}
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			if failures > 0 {
+				return "", errors.New("email_code_request_failed")
+			}
+			return "", errors.New("email_code_timeout")
+		}
+		wait := s.emailCodePollInterval
+		if wait > remaining {
+			wait = remaining
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return "", ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func (s *OpenAITwoFAImportService) fetchEmailCodeOnce(ctx context.Context, rawURL string) (string, error) {
+	validated, err := ValidateOpenAIOAuthReauthURL(rawURL)
+	if err != nil {
+		return "", errors.New("email_code_url_invalid")
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, s.emailCodeRequestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, validated.String(), nil)
+	if err != nil {
+		return "", errors.New("email_code_request_failed")
+	}
+	req.Header.Set("Accept", "application/json, text/plain")
+	resp, err := s.emailCodeClient.Do(req)
+	if err != nil {
+		return "", errors.New("email_code_request_failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", errors.New("email_code_request_failed")
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, twoFAEmailCodeMaxResponseBytes+1))
+	if err != nil || len(body) > twoFAEmailCodeMaxResponseBytes {
+		return "", errors.New("email_code_request_failed")
+	}
+	code, _ := extractTwoFAEmailCode(body)
+	return code, nil
+}
+
+func extractTwoFAEmailCode(body []byte) (string, bool) {
+	trimmed := bytes.TrimSpace(body)
+	if code, ok := twoFASixDigitCode(string(trimmed)); ok {
+		return code, true
+	}
+	decoder := json.NewDecoder(bytes.NewReader(trimmed))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return "", false
+	}
+	return findTwoFAEmailCode(value)
+}
+
+func findTwoFAEmailCode(value any) (string, bool) {
+	switch current := value.(type) {
+	case map[string]any:
+		for _, key := range []string{
+			"code", "email_code", "emailCode", "otp", "verification_code", "verificationCode",
+		} {
+			if code, ok := twoFASixDigitCode(current[key]); ok {
+				return code, true
+			}
+		}
+		for _, key := range []string{"data", "result", "message", "mail", "latest"} {
+			if nested, ok := current[key]; ok {
+				if code, found := findTwoFAEmailCode(nested); found {
+					return code, true
+				}
+			}
+		}
+	case []any:
+		for _, item := range current {
+			if code, found := findTwoFAEmailCode(item); found {
+				return code, true
+			}
+		}
+	}
+	return "", false
+}
+
+func twoFASixDigitCode(value any) (string, bool) {
+	var raw string
+	switch current := value.(type) {
+	case string:
+		raw = strings.TrimSpace(current)
+	case json.Number:
+		raw = current.String()
+	default:
+		return "", false
+	}
+	if len(raw) != 6 {
+		return "", false
+	}
+	for _, char := range raw {
+		if char < '0' || char > '9' {
+			return "", false
+		}
+	}
+	return raw, true
 }
 
 // sanitizeTwoFALoginError reduces any error to a short, non-sensitive token so
