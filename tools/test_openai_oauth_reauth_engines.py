@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -124,6 +125,23 @@ class ReauthEngineTests(unittest.TestCase):
         cfg=worker.WorkerConfig('http://127.0.0.1','x'*32,'test',None,concurrency=3)
         with patch('sys.argv',['worker','--once']),patch.object(worker.WorkerConfig,'from_env',return_value=cfg),patch.object(worker.shutil,'which',return_value='node'),patch.object(worker,'run_once',return_value=False) as run,patch.object(worker,'run_worker_pool') as pool:
             self.assertEqual(worker.main(),0);run.assert_called_once();pool.assert_not_called()
+    def test_isolated_login_uses_stdin_stdout_and_returns_credentials(self):
+        request={'email':'fixture@example.test','password':'fixture-password','totp_secret':'JBSWY3DPEHPK3PXP','proxy_url':'http://proxy.example'}
+        class Input:
+            buffer=io.BytesIO(json.dumps(request).encode())
+        output=io.StringIO()
+        def fake_process(api,claim):
+            self.assertEqual(claim['engine'],'local_worker')
+            self.assertEqual(claim['login_email'],request['email'])
+            self.assertEqual(claim['proxy_url'],request['proxy_url'])
+            api.credentials(1,self.credentials(),{'plan_type':'plus'})
+        with patch.object(worker.sys,'stdin',Input()),patch.dict(os.environ,{'TOSUB2_ROOT':'/tmp'}),patch.object(worker,'process_password_claim',side_effect=fake_process),contextlib.redirect_stdout(output):
+            self.assertEqual(worker.run_isolated_login(),0)
+        result=json.loads(output.getvalue())
+        self.assertEqual(result['status'],'succeeded')
+        self.assertEqual(result['credential']['access_token'],'synthetic-access')
+        self.assertEqual(result['credential']['plan_type'],'plus')
+        self.assertNotIn('fixture-password',output.getvalue())
 
 
 if __name__=='__main__':unittest.main()
