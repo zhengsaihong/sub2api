@@ -886,20 +886,10 @@ func shouldRefreshOpenAICodexSnapshot(account *Account, usage *UsageInfo, now ti
 	if usage.FiveHour == nil || usage.SevenDay == nil {
 		return true
 	}
-	// A completed quota window needs a fresh observation even for accounts that
-	// do not use the WSv2 transport. The stored used-percent belongs to the old
-	// window and cannot describe the newly opened one.
-	if usageWindowExpired(usage.FiveHour, now) || usageWindowExpired(usage.SevenDay, now) {
-		return true
-	}
 	if account.IsRateLimited() {
 		return true
 	}
 	return isOpenAICodexSnapshotStale(account, now)
-}
-
-func usageWindowExpired(progress *UsageProgress, now time.Time) bool {
-	return progress != nil && progress.ResetsAt != nil && !now.Before(*progress.ResetsAt)
 }
 
 func isOpenAICodexSnapshotStale(account *Account, now time.Time) bool {

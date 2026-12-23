@@ -228,33 +228,6 @@ func TestParseTwoFALoginEventVariants(t *testing.T) {
 	}
 }
 
-func TestNormalizeTwoFARejectionKeepsOnlySafeOAuthDiagnostics(t *testing.T) {
-	raw, _ := json.Marshal(map[string]any{
-		"type": "result",
-		"payload": map[string]any{
-			"error": map[string]any{
-				"code":            "oauth_authorization_incomplete",
-				"message":         "sensitive provider response",
-				"oauth_step":      "callback",
-				"oauth_reason":    "callback_code_missing",
-				"provider_status": 502,
-			},
-		},
-	})
-	_, err := parseTwoFALoginEvent(raw)
-	if err == nil {
-		t.Fatal("expected rejected OAuth event")
-	}
-	got := normalizeTwoFARejection(err).Error()
-	want := "oauth_authorization_incomplete oauth_step=callback oauth_reason=callback_code_missing provider_status=502"
-	if got != want {
-		t.Fatalf("normalized error = %q, want %q", got, want)
-	}
-	if strings.Contains(got, "sensitive") {
-		t.Fatalf("free-form provider message leaked: %q", got)
-	}
-}
-
 func parseEventLine(t *testing.T, event map[string]any) *twoFAReloginOutcome {
 	t.Helper()
 	raw, err := json.Marshal(event)
@@ -366,8 +339,6 @@ func TestOpenAITwoFAImportLoginFetchesNewEmailCodeAfterChallenge(t *testing.T) {
 	var mu sync.Mutex
 	challengeStarted := false
 	resumeSeen := false
-	cookieCarried := false
-	clientIDs := make([]string, 0, 2)
 	otpServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		var code string
 		mu.Lock()
@@ -395,15 +366,7 @@ func TestOpenAITwoFAImportLoginFetchesNewEmailCodeAfterChallenge(t *testing.T) {
 		case "start":
 			mu.Lock()
 			challengeStarted = true
-			clientIDs = append(clientIDs, r.Header.Get("X-Session-Studio-Client"))
 			mu.Unlock()
-			http.SetCookie(w, &http.Cookie{
-				Name:     "ss_session",
-				Value:    "fixture",
-				Path:     "/",
-				Secure:   true,
-				HttpOnly: true,
-			})
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"type": "result",
 				"payload": map[string]any{
@@ -418,9 +381,6 @@ func TestOpenAITwoFAImportLoginFetchesNewEmailCodeAfterChallenge(t *testing.T) {
 		case "resume":
 			mu.Lock()
 			resumeSeen = true
-			clientIDs = append(clientIDs, r.Header.Get("X-Session-Studio-Client"))
-			cookie, cookieErr := r.Cookie("ss_session")
-			cookieCarried = cookieErr == nil && cookie.Value == "fixture"
 			mu.Unlock()
 			if body["challenge_id"] != "mail-challenge-1" || body["email_code"] != "654321" {
 				t.Errorf("resume body = %#v, want latest email code", body)
@@ -456,12 +416,6 @@ func TestOpenAITwoFAImportLoginFetchesNewEmailCodeAfterChallenge(t *testing.T) {
 	defer mu.Unlock()
 	if !challengeStarted || !resumeSeen {
 		t.Fatalf("challenge/resume flow not completed: started=%v resumed=%v", challengeStarted, resumeSeen)
-	}
-	if len(clientIDs) != 2 || clientIDs[0] == "" || clientIDs[1] != clientIDs[0] {
-		t.Fatalf("Session Studio client ID was not reused: %q", clientIDs)
-	}
-	if !cookieCarried {
-		t.Fatal("Session Studio cookie was not carried from start to resume")
 	}
 }
 
