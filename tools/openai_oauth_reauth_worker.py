@@ -1024,6 +1024,25 @@ def process_session_studio_claim(api: WorkerAPI, claim: dict[str, Any]) -> None:
                 task_id, account_id, (time.monotonic() - started) * 1000)
 
 
+def _classify_password_protocol_failure(stdout: str, stderr: str) -> str:
+    output = f"{stdout or ''}\n{stderr or ''}".lower()
+    if (
+        "cloudflare challenge page" in output
+        or "sentinel challenge page" in output
+        or "[security-check-required]" in output
+    ):
+        return "security_check_required"
+    if "[email-otp-requested-at]" in output or "email verification" in output or "email otp" in output:
+        return "email_verification_required"
+    if "password was rejected" in output or "password rejected" in output or "incorrect password" in output:
+        return "password_rejected"
+    if "2fa key was rejected" in output or "totp_rejected" in output or "invalid totp" in output:
+        return "totp_rejected"
+    if "phone_required" in output or "phone verification" in output or "phone otp" in output:
+        return "phone_verification_required"
+    return ""
+
+
 def process_password_claim(api: WorkerAPI, claim: dict[str, Any]) -> None:
     engine = str(claim.get("engine") or "local_worker")
     if engine == "session_studio":
@@ -1090,6 +1109,9 @@ def process_password_claim(api: WorkerAPI, claim: dict[str, Any]) -> None:
         except subprocess.TimeoutExpired:
             raise WorkerError("password/TOTP protocol timed out") from None
         if result.returncode != 0:
+            failure = _classify_password_protocol_failure(result.stdout, result.stderr)
+            if failure:
+                raise WorkerError(failure)
             # The external runner may echo unlabeled secrets that regexes cannot redact.
             raise WorkerError(f"password/TOTP protocol failed (exit {result.returncode})")
         try:
@@ -1237,6 +1259,16 @@ def _isolated_login_error_code(error: Exception) -> str:
     message = str(error or "").lower()
     if "timed out" in message:
         return "local_login_timeout"
+    if "security_check_required" in message:
+        return "local_login_security_verification_required"
+    if "email_verification_required" in message:
+        return "local_login_email_verification_required"
+    if "password_rejected" in message:
+        return "local_login_password_rejected"
+    if "totp_rejected" in message:
+        return "local_login_totp_rejected"
+    if "phone_verification_required" in message:
+        return "local_login_phone_verification_required"
     if "missing required fields" in message:
         return "local_login_invalid_request"
     if "tosub2_root" in message or "node.js" in message or "protocol-login" in message:

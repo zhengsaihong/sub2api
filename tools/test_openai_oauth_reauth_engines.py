@@ -142,6 +142,24 @@ class ReauthEngineTests(unittest.TestCase):
         self.assertEqual(result['credential']['access_token'],'synthetic-access')
         self.assertEqual(result['credential']['plan_type'],'plus')
         self.assertNotIn('fixture-password',output.getvalue())
+    def test_isolated_login_reports_security_verification(self):
+        request={'email':'fixture@example.test','password':'fixture-password','totp_secret':'JBSWY3DPEHPK3PXP'}
+        class Input:
+            buffer=io.BytesIO(json.dumps(request).encode())
+        output=io.StringIO()
+        with patch.object(worker.sys,'stdin',Input()),patch.dict(os.environ,{'TOSUB2_ROOT':'/tmp'}),patch.object(worker,'process_password_claim',side_effect=worker.WorkerError('security_check_required')),contextlib.redirect_stdout(output):
+            self.assertEqual(worker.run_isolated_login(),1)
+        self.assertEqual(json.loads(output.getvalue())['error_code'],'local_login_security_verification_required')
+    def test_password_protocol_failure_classification_never_returns_output(self):
+        self.assertEqual(
+            worker._classify_password_protocol_failure('[info] Page text: Cloudflare challenge page', 'synthetic-secret'),
+            'security_check_required',
+        )
+        self.assertEqual(
+            worker._classify_password_protocol_failure('[email-otp-requested-at] 123', ''),
+            'email_verification_required',
+        )
+        self.assertEqual(worker._classify_password_protocol_failure('synthetic-secret', ''), '')
 
 
 if __name__=='__main__':unittest.main()
