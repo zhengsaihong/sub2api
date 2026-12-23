@@ -456,17 +456,21 @@ export default {
         twoFaLoginDesc: '邮箱 + 密码 + TOTP 批量登录，可选邮箱取码接口'
       },
       twoFaImport: {
-        title: '账号凭据（email----password----TOTP 密钥[----邮箱取码接口 URL]，每行一条）',
+        title: '账号凭据（自动识别登录方式，支持逐行文本或 JSON/JSONL）',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
-        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔）；可选第 4 列填写邮箱取码接口 HTTPS URL，遇到邮箱验证码时会自动读取并提交。最多 100 条，同时最多处理 3 个账号。导入后会在凭证运营中加密保存登录凭据并开启巡检、自动重登。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
+        hint: '自动识别每一条凭据：邮箱----密码----TOTP 使用密码 + 2FA；邮箱----邮箱取码 URL 使用邮箱验证码；也支持 JSON / JSONL（email、password、totp_secret、inbox_url）。密码 + TOTP 格式仍可把邮箱取码 HTTPS URL 放在第 4 列作为邮箱挑战备用。最多 100 条，同时最多处理 3 个账号。导入后会在凭证运营中加密保存登录凭据并开启巡检、自动重登。',
         start: '登录并导入',
         retry: '继续未完成的记录',
         stop: '停止刷新',
         resume: '继续查看',
         importAnother: '导入另一批',
-        invalidBatch: '输入无效：每行格式必须为 email----password----TOTP 密钥，可选第 4 列邮箱取码接口 HTTPS URL',
+        invalidBatch: '输入无效：请检查账号、密码、TOTP 密钥、邮箱取码 URL 或 JSON 字段',
         startFailed: '批量导入启动失败',
         endpointNotConfigured: '服务器未配置 2FA 登录端点，请设置 OPENAI_TWO_FA_LOGIN_ENDPOINT 后重启。',
+        modes: {
+          password_2fa: '密码 + MFA / 2FA',
+          email_otp: '邮箱验证码'
+        },
         states: {
           waiting: '等待中',
           logging_in: '登录中',

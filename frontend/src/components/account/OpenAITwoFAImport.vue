@@ -33,7 +33,9 @@
 
     <!-- Per-entry validation preview (before start) -->
     <ul v-if="preview.length && !rows.length" class="space-y-1 text-sm text-gray-600 dark:text-gray-400">
-      <li v-for="(item, i) in preview" :key="i">{{ i + 1 }}. {{ item.email }}</li>
+      <li v-for="(item, i) in preview" :key="i">
+        {{ i + 1 }}. {{ item.email }} · {{ t(`admin.accounts.twoFaImport.modes.${item.authMode}`) }}
+      </li>
     </ul>
 
     <!-- Parse error -->

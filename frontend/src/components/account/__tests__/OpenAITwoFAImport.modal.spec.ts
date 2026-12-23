@@ -206,6 +206,29 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(false)
   })
 
+  it('auto-detects text and JSON credential modes before import', async () => {
+    const wrapper = mountModal()
+    await clickByText(wrapper, 'OpenAI')
+    await flushPromises()
+    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    const raw = [
+      'mail-only@example.invalid----https://mail.example.invalid/getcode?id=mail-only',
+      'password@example.invalid----password----TESTSECRET',
+      '{"email":"json@example.invalid","password":"password","totp_secret":"TESTSECRET"}'
+    ].join('\n')
+    await wrapper.get('#two-fa-credentials').setValue(raw)
+    await nextTick()
+
+    expect(wrapper.text()).toContain('mail-only@example.invalid')
+    expect(wrapper.text()).toContain('password@example.invalid')
+    expect(wrapper.text()).toContain('json@example.invalid')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.modes.email_otp')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.modes.password_2fa')
+  })
+
   it('keeps failed records in memory and retries only incomplete entries', async () => {
     const wrapper = mountModal()
     await clickByText(wrapper, 'OpenAI')

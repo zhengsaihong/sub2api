@@ -143,16 +143,23 @@ func buildOpenAITwoFAImporter(account *AccountHandler, credentialOps *service.Ac
 		if item.AccountID <= 0 {
 			return 0, "failed", errors.New("account_id_missing")
 		}
-		if _, err := credentialOps.SaveAccount(ctx, item.AccountID, service.AccountTokenGuardV2AccountInput{
+		enrollment := service.AccountTokenGuardV2AccountInput{
 			LoginEmail:         entry.Email,
-			CredentialMode:     service.OpenAIOAuthReauthModePasswordTOTP,
-			Engine:             service.OpenAIOAuthReauthEngineSessionStudio,
 			ProxySource:        service.OpenAIOAuthReauthProxySourceAccount,
-			Password:           entry.Password,
-			TOTPSecret:         entry.MFASecret,
 			Enabled:            true,
 			AutoReloginEnabled: true,
-		}); err != nil {
+		}
+		if entry.AuthMode == service.OpenAITwoFAAuthModeEmailOTP {
+			enrollment.CredentialMode = service.OpenAIOAuthReauthModeEmailOTPURL
+			enrollment.Engine = service.OpenAIOAuthReauthEngineLocal
+			enrollment.OTPURL = entry.EmailCodeURL
+		} else {
+			enrollment.CredentialMode = service.OpenAIOAuthReauthModePasswordTOTP
+			enrollment.Engine = service.OpenAIOAuthReauthEngineSessionStudio
+			enrollment.Password = entry.Password
+			enrollment.TOTPSecret = entry.MFASecret
+		}
+		if _, err := credentialOps.SaveAccount(ctx, item.AccountID, enrollment); err != nil {
 			return 0, "failed", err
 		}
 		return item.AccountID, item.Action, nil
