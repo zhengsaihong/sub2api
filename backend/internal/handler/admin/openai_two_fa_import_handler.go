@@ -3,6 +3,8 @@ package admin
 import (
 	"context"
 	"errors"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
@@ -10,9 +12,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// OpenAITwoFAImportHandler coordinates batch email/password/TOTP logins through
-// an external login worker and imports the returned OAuth credentials as
-// OpenAI OAuth accounts, reusing the Codex session import pipeline.
+// OpenAITwoFAImportHandler exposes relogin-service settings and independent
+// per-account 2FA login/import jobs.
 type OpenAITwoFAImportHandler struct {
 	svc           *service.OpenAITwoFAImportService
 	account       *AccountHandler
@@ -27,10 +28,14 @@ func NewOpenAITwoFAImportHandler(
 	return &OpenAITwoFAImportHandler{svc: svc, account: account, credentialOps: credentialOps}
 }
 
-// OpenAITwoFAImportStartRequest mirrors CodexSessionImportRequest for account
-// configuration, but takes raw email----password----totp lines in Content.
+// OpenAITwoFAImportStartRequest starts one account job and inherits the same
+// account configuration as CodexSessionImportRequest.
 type OpenAITwoFAImportStartRequest struct {
-	Content              string         `json:"content"`
+	Email                string         `json:"email"`
+	Password             string         `json:"password"`
+	MFASecret            string         `json:"mfa_secret"`
+	EmailCodeURL         string         `json:"email_code_url"`
+	CredentialTarget     string         `json:"credential_target"`
 	Notes                *string        `json:"notes"`
 	GroupIDs             []int64        `json:"group_ids"`
 	ProxyID              *int64         `json:"proxy_id"`
@@ -45,37 +50,50 @@ type OpenAITwoFAImportStartRequest struct {
 	SkipDefaultGroupBind *bool          `json:"skip_default_group_bind"`
 }
 
-type OpenAITwoFAImportStartResponse struct {
-	ID string `json:"id"`
-}
-
-// Start parses the credential batch, validates configuration and launches the
-// asynchronous login+import job. Poll Status with the returned batch ID.
+// Start validates one credential, verifies credential encryption and launches
+// its independent asynchronous login/import job.
 func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	var req OpenAITwoFAImportStartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "登录凭据格式不正确")
+		return
+	}
+	if req.CredentialTarget != "" && req.CredentialTarget != "operations" {
+		response.BadRequest(c, "登录凭据仅支持凭证运营")
+		return
+	}
+	entry := service.OpenAITwoFAEntry{
+		Email:        strings.ToLower(strings.TrimSpace(req.Email)),
+		Password:     strings.TrimSpace(req.Password),
+		MFASecret:    strings.TrimSpace(req.MFASecret),
+		EmailCodeURL: strings.TrimSpace(req.EmailCodeURL),
+	}
+	if err := service.ValidateOpenAITwoFAEntry(entry); err != nil {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	if !h.svc.EndpointConfigured() {
-		response.BadRequest(c, "2FA login endpoint not configured (OPENAI_TWO_FA_LOGIN_ENDPOINT)")
+	if h.credentialOps == nil {
+		response.Error(c, http.StatusServiceUnavailable, "凭证运营不可用")
 		return
 	}
-
-	entries, err := service.ParseOpenAITwoFALines(req.Content)
+	encryption, err := h.credentialOps.CredentialEncryptionStatus()
 	if err != nil {
-		response.BadRequest(c, err.Error())
+		response.ErrorFrom(c, err)
+		return
+	}
+	if !encryption.Configured {
+		response.BadRequest(c, "请先在凭证运营中启用凭据加密，再进行 2FA 导入")
 		return
 	}
 
-	var loginProxyURL string
 	if req.ProxyID != nil {
 		proxy, getErr := h.account.adminService.GetProxy(c.Request.Context(), *req.ProxyID)
 		if getErr != nil || proxy == nil || !proxy.IsActive() || proxy.IsExpired(time.Now()) {
 			response.BadRequest(c, "selected proxy is unavailable")
 			return
 		}
-		loginProxyURL = proxy.URL()
 	}
 
 	updateExisting := true
@@ -97,29 +115,59 @@ func (h *OpenAITwoFAImportHandler) Start(c *gin.Context) {
 
 	importer := buildOpenAITwoFAImporter(h.account, h.credentialOps, importReq)
 
-	batch, err := h.svc.Start(entries, loginProxyURL, importer)
+	job, err := h.svc.Start(c.Request.Context(), entry, importer)
 	if err != nil {
-		response.BadRequest(c, err.Error())
+		response.Error(c, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	response.Success(c, OpenAITwoFAImportStartResponse{ID: batch.ID})
+	response.Accepted(c, job)
 }
 
-// Status returns the current batch snapshot.
+// Status returns one account job snapshot.
 func (h *OpenAITwoFAImportHandler) Status(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	id := c.Param("id")
 	snap, ok := h.svc.Get(id)
 	if !ok {
-		response.NotFound(c, "batch not found or expired")
+		response.NotFound(c, "登录任务不存在或已过期")
 		return
 	}
 	response.Success(c, snap)
 }
 
-// Config reports whether the 2FA login endpoint is configured so the frontend
-// can hint the operator instead of failing at submit time.
+// Delete cancels and removes a job.
+func (h *OpenAITwoFAImportHandler) Delete(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	h.svc.Delete(c.Param("id"))
+	response.Success(c, gin.H{"deleted": true})
+}
+
+// Config returns the shared relogin-service configuration.
 func (h *OpenAITwoFAImportHandler) Config(c *gin.Context) {
-	response.Success(c, gin.H{"enabled": h.svc.EndpointConfigured()})
+	c.Header("Cache-Control", "no-store")
+	cfg, err := h.svc.GetConfig(c.Request.Context())
+	if err != nil {
+		response.Error(c, http.StatusServiceUnavailable, "无法读取重登服务配置")
+		return
+	}
+	response.Success(c, cfg)
+}
+
+// SaveConfig validates and persists relogin-service configuration.
+func (h *OpenAITwoFAImportHandler) SaveConfig(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10)
+	var cfg service.OpenAIReloginConfig
+	if err := c.ShouldBindJSON(&cfg); err != nil {
+		response.BadRequest(c, "重登服务配置格式不正确")
+		return
+	}
+	saved, err := h.svc.SaveConfig(c.Request.Context(), cfg)
+	if err != nil {
+		response.BadRequest(c, "无法保存重登服务配置，请检查地址与请求头")
+		return
+	}
+	response.Success(c, saved)
 }
 
 // buildOpenAITwoFAImporter adapts the Codex session import pipeline to the

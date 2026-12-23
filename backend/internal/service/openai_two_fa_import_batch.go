@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -21,8 +21,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/google/uuid"
 )
-
-const defaultOpenAITwoFALoginEndpoint = "https://session.ameng2027.xyz/api/v1/relogin"
 
 const (
 	twoFAEmailCodeBaselineTimeout  = 5 * time.Second
@@ -33,11 +31,16 @@ const (
 	twoFAEmailCodeMaxAttempts      = 3
 )
 
-// OpenAITwoFAImportService coordinates batch login jobs directly against the
-// configured Session Studio-compatible first-login service.
+var (
+	twoFALabeledCodePattern = regexp.MustCompile(`(?i)(?:code|otp|verification(?:[_ -]?code)?|passcode|验证码)[^0-9]{0,32}([0-9]{6})(?:[^0-9]|$)`)
+	twoFAGenericCodePattern = regexp.MustCompile(`\b[0-9]{6}\b`)
+)
+
+// OpenAITwoFAImportService coordinates independent per-account login and
+// import jobs directly against the configured Session Studio-compatible
+// first-login service.
 type OpenAITwoFAImportService struct {
-	endpoint                 string
-	authToken                string // optional bearer token for OPENAI_TWO_FA_LOGIN_TOKEN
+	settings                 AccountTokenGuardV2Settings
 	client                   *http.Client
 	emailCodeClient          *http.Client
 	emailCodeBaselineTimeout time.Duration
@@ -45,54 +48,27 @@ type OpenAITwoFAImportService struct {
 	emailCodePollInterval    time.Duration
 	emailCodeWaitTimeout     time.Duration
 
-	mu      sync.Mutex
-	batches map[string]*openAITwoFABatchState
+	mu   sync.Mutex
+	jobs map[string]*openAITwoFAJobState
 }
 
-type openAITwoFABatchState struct {
+type openAITwoFAJobState struct {
 	mu     sync.Mutex
-	batch  *openAITwoFABatchInternal
+	job    *OpenAITwoFAImportJob
 	cancel context.CancelFunc
 	expiry *time.Timer
 }
 
-type openAITwoFABatchInternal struct {
-	ID        string
-	Status    string
-	CreatedAt time.Time
-	Tasks     []*openAITwoFATaskInternal
-}
-
-type openAITwoFATaskInternal struct {
-	Index     int
-	Email     string
-	Status    OpenAITwoFATaskStatus
-	Message   string
-	AccountID int64
-}
-
-// NewOpenAITwoFAImportService reads the endpoint from the environment.
-func NewOpenAITwoFAImportService() *OpenAITwoFAImportService {
-	endpoint := strings.TrimSpace(os.Getenv("OPENAI_TWO_FA_LOGIN_ENDPOINT"))
-	if endpoint == "" {
-		endpoint = defaultOpenAITwoFALoginEndpoint
-	}
-	if endpoint != "" {
-		if u, err := url.Parse(endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-			endpoint = ""
-		}
-	}
-	authToken := strings.TrimSpace(os.Getenv("OPENAI_TWO_FA_LOGIN_TOKEN"))
+func NewOpenAITwoFAImportService(settings AccountTokenGuardV2Settings) *OpenAITwoFAImportService {
 	return &OpenAITwoFAImportService{
-		endpoint:                 endpoint,
-		authToken:                authToken,
+		settings:                 settings,
 		client:                   &http.Client{Timeout: twoFALoginRequestTimeout},
 		emailCodeClient:          newTwoFAEmailCodeClient(),
 		emailCodeBaselineTimeout: twoFAEmailCodeBaselineTimeout,
 		emailCodeRequestTimeout:  twoFAEmailCodeRequestTimeout,
 		emailCodePollInterval:    twoFAEmailCodePollInterval,
 		emailCodeWaitTimeout:     twoFAEmailCodeWaitTimeout,
-		batches:                  make(map[string]*openAITwoFABatchState),
+		jobs:                     make(map[string]*openAITwoFAJobState),
 	}
 }
 
@@ -110,73 +86,60 @@ func newTwoFAEmailCodeClient() *http.Client {
 	}
 }
 
-// EndpointConfigured reports whether a login endpoint is available.
-func (s *OpenAITwoFAImportService) EndpointConfigured() bool {
-	return s.endpoint != ""
-}
-
-// Start validates entries, registers a batch and launches background login workers.
-// The returned snapshot reflects the initial state; poll with Get.
-func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) (*OpenAITwoFABatchSnapshot, error) {
-	if s.endpoint == "" {
-		return nil, errors.New("login endpoint not configured")
-	}
-	if u, err := url.Parse(s.endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, errors.New("login endpoint must be an http or https URL")
-	}
+// Start validates one entry, registers an independent job and runs login,
+// import and credential-operations enrollment in the background.
+func (s *OpenAITwoFAImportService) Start(ctx context.Context, entry OpenAITwoFAEntry, importer OpenAITwoFAImporter) (*OpenAITwoFAImportJob, error) {
 	if importer == nil {
 		return nil, errors.New("importer required")
 	}
-	if len(entries) == 0 {
-		return nil, errors.New("no entries")
+	if err := ValidateOpenAITwoFAEntry(entry); err != nil {
+		return nil, err
 	}
-	if len(entries) > twoFAMaxEntries {
-		return nil, fmt.Errorf("batch too large: maximum %d entries", twoFAMaxEntries)
+	cfg, err := s.GetConfig(ctx)
+	if err != nil {
+		return nil, errors.New("cannot read relogin service configuration")
 	}
-	for _, e := range entries {
-		if err := ValidateOpenAITwoFAEntry(e); err != nil {
-			return nil, err
-		}
+	if err := validateOpenAIReloginConfig(cfg); err != nil {
+		return nil, errors.New("relogin service configuration is invalid")
 	}
 
-	id, err := generateTwoFABatchID()
+	id, err := generateTwoFAJobID()
 	if err != nil {
 		return nil, err
 	}
 
-	batch := &openAITwoFABatchInternal{
-		ID:        id,
-		Status:    "running",
-		CreatedAt: time.Now().UTC(),
-		Tasks:     make([]*openAITwoFATaskInternal, len(entries)),
-	}
-	for i := range entries {
-		batch.Tasks[i] = &openAITwoFATaskInternal{
-			Index:  i,
-			Email:  entries[i].Email,
-			Status: TwoFAStatusWaiting,
-		}
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	state := &openAITwoFABatchState{batch: batch, cancel: cancel}
-	state.expiry = time.AfterFunc(twoFABatchTTL, func() {
-		cancel()
-		s.deleteBatch(id)
-	})
-
 	s.mu.Lock()
-	s.batches[id] = state
+	if len(s.jobs) >= twoFAMaxJobs {
+		s.mu.Unlock()
+		return nil, errors.New("too many login jobs; retry later")
+	}
+	if s.jobs == nil {
+		s.jobs = make(map[string]*openAITwoFAJobState)
+	}
+	job := &OpenAITwoFAImportJob{
+		ID:        id,
+		Email:     entry.Email,
+		Status:    OpenAITwoFAJobRunning,
+		Stage:     "logging_in",
+		CreatedAt: time.Now().UTC(),
+	}
+	jobCtx, cancel := context.WithTimeout(context.Background(), twoFALoginRequestTimeout)
+	state := &openAITwoFAJobState{job: job, cancel: cancel}
+	state.expiry = time.AfterFunc(twoFAJobTTL, func() {
+		cancel()
+		s.deleteJob(id)
+	})
+	s.jobs[id] = state
 	s.mu.Unlock()
 
-	go s.runBatch(ctx, state, append([]OpenAITwoFAEntry(nil), entries...), loginProxyURL, importer)
+	go s.runJob(jobCtx, state, entry, importer)
 	return state.snapshot(), nil
 }
 
-// Get returns a point-in-time snapshot of a batch, if present.
-func (s *OpenAITwoFAImportService) Get(id string) (*OpenAITwoFABatchSnapshot, bool) {
+// Get returns a point-in-time snapshot of one login job, if present.
+func (s *OpenAITwoFAImportService) Get(id string) (*OpenAITwoFAImportJob, bool) {
 	s.mu.Lock()
-	state, ok := s.batches[id]
+	state, ok := s.jobs[id]
 	s.mu.Unlock()
 	if !ok {
 		return nil, false
@@ -184,11 +147,26 @@ func (s *OpenAITwoFAImportService) Get(id string) (*OpenAITwoFABatchSnapshot, bo
 	return state.snapshot(), true
 }
 
-func (s *OpenAITwoFAImportService) deleteBatch(id string) {
+func (s *OpenAITwoFAImportService) Delete(id string) {
 	s.mu.Lock()
-	state, ok := s.batches[id]
+	state, ok := s.jobs[id]
 	if ok {
-		delete(s.batches, id)
+		delete(s.jobs, id)
+	}
+	s.mu.Unlock()
+	if ok {
+		state.cancel()
+	}
+	if ok && state.expiry != nil {
+		state.expiry.Stop()
+	}
+}
+
+func (s *OpenAITwoFAImportService) deleteJob(id string) {
+	s.mu.Lock()
+	state, ok := s.jobs[id]
+	if ok {
+		delete(s.jobs, id)
 	}
 	s.mu.Unlock()
 	if ok && state.expiry != nil {
@@ -196,28 +174,14 @@ func (s *OpenAITwoFAImportService) deleteBatch(id string) {
 	}
 }
 
-func (s *openAITwoFABatchState) snapshot() *OpenAITwoFABatchSnapshot {
+func (s *openAITwoFAJobState) snapshot() *OpenAITwoFAImportJob {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	snap := &OpenAITwoFABatchSnapshot{
-		ID:        s.batch.ID,
-		Status:    s.batch.Status,
-		CreatedAt: s.batch.CreatedAt,
-		Tasks:     make([]OpenAITwoFATaskSnapshot, len(s.batch.Tasks)),
-	}
-	for i, t := range s.batch.Tasks {
-		snap.Tasks[i] = OpenAITwoFATaskSnapshot{
-			Index:     t.Index,
-			Email:     t.Email,
-			Status:    t.Status,
-			Message:   t.Message,
-			AccountID: t.AccountID,
-		}
-	}
-	return snap
+	copy := *s.job
+	return &copy
 }
 
-func generateTwoFABatchID() (string, error) {
+func generateTwoFAJobID() (string, error) {
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
@@ -225,100 +189,73 @@ func generateTwoFABatchID() (string, error) {
 	return "2fa_" + hex.EncodeToString(buf), nil
 }
 
-func (s *OpenAITwoFAImportService) runBatch(ctx context.Context, state *openAITwoFABatchState, entries []OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) {
+func (s *OpenAITwoFAImportService) runJob(ctx context.Context, state *openAITwoFAJobState, entry OpenAITwoFAEntry, importer OpenAITwoFAImporter) {
 	defer func() {
-		state.mu.Lock()
-		state.batch.Status = "finished"
-		state.mu.Unlock()
+		if recover() != nil {
+			s.finishJob(state, OpenAITwoFAJobFailed, "importing", "internal_error", "", 0)
+		}
 	}()
 
-	batch := state.batch
-	sem := make(chan struct{}, twoFAMaxConcurrent)
-	var wg sync.WaitGroup
-	for i := range entries {
-		select {
-		case <-ctx.Done():
-			for _, t := range batch.Tasks {
-				state.mu.Lock()
-				if t.Status == TwoFAStatusWaiting {
-					t.Status = TwoFAStatusFailed
-					if t.Message == "" {
-						t.Message = "cancelled"
-					}
-				}
-				state.mu.Unlock()
-			}
-			wg.Wait()
-			return
-		case sem <- struct{}{}:
-		}
-		wg.Add(1)
-		task := batch.Tasks[i]
-		entry := entries[i]
-		entries[i] = OpenAITwoFAEntry{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			defer func() {
-				if r := recover(); r != nil {
-					state.mu.Lock()
-					task.Status = TwoFAStatusFailed
-					task.Message = "internal_error"
-					state.mu.Unlock()
-				}
-			}()
-			s.processEntry(ctx, state, task, entry, loginProxyURL, importer)
-		}()
-	}
-	wg.Wait()
-}
-
-func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *openAITwoFABatchState, task *openAITwoFATaskInternal, entry OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) {
-	setStatus := func(st OpenAITwoFATaskStatus, msg string) {
-		state.mu.Lock()
-		task.Status = st
-		task.Message = msg
-		state.mu.Unlock()
-	}
-
-	setStatus(TwoFAStatusLoggingIn, "")
-	credential, err := s.login(ctx, entry, loginProxyURL)
+	credential, err := s.login(ctx, entry)
 	if err != nil {
-		setStatus(TwoFAStatusFailed, sanitizeTwoFALoginError(err))
+		s.finishJob(state, OpenAITwoFAJobFailed, "logging_in", sanitizeTwoFALoginError(err), "", 0)
 		return
 	}
-
-	setStatus(TwoFAStatusImporting, "")
-	accountID, action, err := importer(ctx, task.Index, entry, credential)
+	if !s.setStage(state, "importing") {
+		return
+	}
+	accountID, action, err := importer(ctx, 0, entry, credential)
 	if err != nil {
-		setStatus(TwoFAStatusImportFailed, sanitizeTwoFALoginError(err))
+		s.finishJob(state, OpenAITwoFAJobFailed, "importing", sanitizeTwoFALoginError(err), "", 0)
 		return
 	}
 	switch action {
-	case "created", "updated":
-		state.mu.Lock()
-		task.Status = TwoFAStatusDone
-		task.AccountID = accountID
-		task.Message = ""
-		state.mu.Unlock()
-	case "skipped":
-		setStatus(TwoFAStatusSkipped, "")
+	case "created", "updated", "skipped":
+		s.finishJob(state, OpenAITwoFAJobSucceeded, "", "", action, accountID)
 	default:
-		setStatus(TwoFAStatusImportFailed, "import_failed")
+		s.finishJob(state, OpenAITwoFAJobFailed, "importing", "import_failed", "", 0)
 	}
+}
+
+func (s *OpenAITwoFAImportService) setStage(state *openAITwoFAJobState, stage string) bool {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.job.Status != OpenAITwoFAJobRunning {
+		return false
+	}
+	state.job.Stage = stage
+	return true
+}
+
+func (s *OpenAITwoFAImportService) finishJob(state *openAITwoFAJobState, status, stage, message, action string, accountID int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.job.Status != OpenAITwoFAJobRunning {
+		return
+	}
+	state.job.Status = status
+	state.job.Stage = stage
+	state.job.Message = message
+	state.job.Action = action
+	state.job.AccountID = accountID
 }
 
 // login performs the HTTP exchange with Session Studio using its relogin
 // protocol. A password/TOTP login may transition to an email-code challenge;
 // when a fourth credential field is present, the verification code is fetched
 // directly from that URL and submitted through the resume action.
-func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
-	_ = loginProxyURL // Session Studio first-login uses the service-side egress.
+func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry) (map[string]any, error) {
+	cfg, err := s.GetConfig(ctx)
+	if err != nil {
+		return nil, errors.New("login_service_config_unavailable")
+	}
 	requestJar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, errors.New("login_session_init_failed")
 	}
-	requestClientID := uuid.NewString()
+	requestHeaders := resolveOpenAIReloginHeaders(cfg.ReloginHeaders)
 	baselineCode := ""
 	if entry.EmailCodeURL != "" {
 		baselineCode = s.baselineEmailCode(ctx, entry.EmailCodeURL)
@@ -329,7 +266,7 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 		"auth_mode":  "password_2fa",
 		"password":   entry.Password,
 		"mfa_secret": entry.MFASecret,
-	}, requestClientID, requestJar)
+	}, cfg, requestHeaders, requestJar)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +299,7 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 			"action":       "resume",
 			"challenge_id": challenge.ID,
 			"email_code":   code,
-		}, requestClientID, requestJar)
+		}, cfg, requestHeaders, requestJar)
 		if err != nil {
 			return nil, err
 		}
@@ -376,6 +313,15 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 	return outcome.Credential, nil
 }
 
+func resolveOpenAIReloginHeaders(configured map[string]string) map[string]string {
+	clientID := uuid.NewString()
+	resolved := make(map[string]string, len(configured))
+	for name, value := range configured {
+		resolved[name] = strings.ReplaceAll(value, "{{uuid}}", clientID)
+	}
+	return resolved
+}
+
 type twoFAChallenge struct {
 	ID     string
 	Type   string
@@ -387,8 +333,8 @@ type twoFAReloginOutcome struct {
 	Challenge  *twoFAChallenge
 }
 
-func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any, clientID string, jar http.CookieJar) (*twoFAReloginOutcome, error) {
-	parsedEndpoint, err := url.Parse(s.endpoint)
+func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any, cfg OpenAIReloginConfig, headers map[string]string, jar http.CookieJar) (*twoFAReloginOutcome, error) {
+	parsedEndpoint, err := url.Parse(cfg.ReloginEndpoint)
 	if err != nil || parsedEndpoint.Scheme != "https" || parsedEndpoint.Host == "" {
 		return nil, errors.New("login_service_unreachable")
 	}
@@ -397,19 +343,17 @@ func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, reques
 	if err != nil {
 		return nil, errors.New("build_request_failed")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.ReloginEndpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, errors.New("build_request_failed")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/x-ndjson")
+	req.Header.Set("Accept", "application/x-ndjson, application/json")
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Referer", origin+"/")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0")
-	req.Header.Set("X-Session-Studio-Relogin", "1")
-	req.Header.Set("X-Session-Studio-Client", clientID)
-	if s.authToken != "" {
-		req.Header.Set("Authorization", "Bearer "+s.authToken)
+	for name, value := range headers {
+		req.Header.Set(name, value)
 	}
 
 	requestClient := *s.client
@@ -771,14 +715,18 @@ func extractTwoFAEmailCode(body []byte) (string, bool) {
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	decoder.UseNumber()
 	var value any
-	if err := decoder.Decode(&value); err != nil {
-		return "", false
+	if err := decoder.Decode(&value); err == nil {
+		if code, ok := findTwoFAEmailCode(value); ok {
+			return code, true
+		}
 	}
-	return findTwoFAEmailCode(value)
+	return extractTwoFAEmailCodeFromText(string(trimmed))
 }
 
 func findTwoFAEmailCode(value any) (string, bool) {
 	switch current := value.(type) {
+	case string:
+		return extractTwoFAEmailCodeFromText(current)
 	case map[string]any:
 		for _, key := range []string{
 			"code", "email_code", "emailCode", "otp", "verification_code", "verificationCode",
@@ -794,12 +742,27 @@ func findTwoFAEmailCode(value any) (string, bool) {
 				}
 			}
 		}
+		for _, nested := range current {
+			if code, found := findTwoFAEmailCode(nested); found {
+				return code, true
+			}
+		}
 	case []any:
 		for _, item := range current {
 			if code, found := findTwoFAEmailCode(item); found {
 				return code, true
 			}
 		}
+	}
+	return "", false
+}
+
+func extractTwoFAEmailCodeFromText(text string) (string, bool) {
+	if match := twoFALabeledCodePattern.FindStringSubmatch(text); len(match) == 2 {
+		return match[1], true
+	}
+	if match := twoFAGenericCodePattern.FindString(text); match != "" && strings.TrimSpace(text) == match {
+		return match, true
 	}
 	return "", false
 }

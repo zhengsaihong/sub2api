@@ -456,6 +456,11 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.POST("/setup-token-cookie-auth", h.Admin.OAuth.SetupTokenCookieAuth)
 	}
 	if h.Admin.AccountTokenGuardV2 != nil {
+		admin.GET("/account-ops/relogin/config", h.Admin.OpenAITwoFAImport.Config)
+		admin.PUT("/account-ops/relogin/config", h.Admin.OpenAITwoFAImport.SaveConfig)
+		admin.POST("/account-ops/relogin/two-fa-login", h.Admin.OpenAITwoFAImport.Start)
+		admin.GET("/account-ops/relogin/two-fa-login/:id", h.Admin.OpenAITwoFAImport.Status)
+		admin.DELETE("/account-ops/relogin/two-fa-login/:id", h.Admin.OpenAITwoFAImport.Delete)
 		admin.GET("/account-ops/token-guard-v2/encryption", h.Admin.AccountTokenGuardV2.CredentialEncryption)
 		admin.POST("/account-ops/token-guard-v2/encryption/initialize", h.Admin.AccountTokenGuardV2.InitializeCredentialEncryption)
 		admin.GET("/account-ops/token-guard-v2/accounts", h.Admin.AccountTokenGuardV2.List)
@@ -509,9 +514,6 @@ func registerOpenAIOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		openai.POST("/accounts/:id/referrals/refresh", h.Admin.OpenAIOAuth.RefreshReferrals)
 		openai.POST("/accounts/:id/referrals/invite", h.Admin.OpenAIOAuth.SendReferralInvite)
 
-		openai.GET("/two-fa/import/config", h.Admin.OpenAITwoFAImport.Config)
-		openai.POST("/two-fa/import", h.Admin.OpenAITwoFAImport.Start)
-		openai.GET("/two-fa/import/:id", h.Admin.OpenAITwoFAImport.Status)
 	}
 }
 

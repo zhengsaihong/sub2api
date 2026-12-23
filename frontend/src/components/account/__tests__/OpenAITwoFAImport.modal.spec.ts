@@ -4,27 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   createAccountMock,
-  getOpenAITwoFAImportConfigMock,
   startOpenAITwoFAImportMock,
   getOpenAITwoFAImportStatusMock,
+  deleteOpenAITwoFAImportMock
 } = vi.hoisted(() => ({
   createAccountMock: vi.fn(),
-  getOpenAITwoFAImportConfigMock: vi.fn().mockResolvedValue({ enabled: true }),
-  startOpenAITwoFAImportMock: vi.fn().mockResolvedValue({ id: 'batch-1' }),
-  getOpenAITwoFAImportStatusMock: vi.fn().mockResolvedValue({
-    id: 'batch-1',
-    status: 'running',
-    tasks: [],
-    created_at: '',
-  }),
+  startOpenAITwoFAImportMock: vi.fn(),
+  getOpenAITwoFAImportStatusMock: vi.fn(),
+  deleteOpenAITwoFAImportMock: vi.fn().mockResolvedValue(undefined)
 }))
 
 vi.mock('@/stores/app', () => ({
-  useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }),
+  useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() })
 }))
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ isSimpleMode: true }),
+  useAuthStore: () => ({ isSimpleMode: true })
 }))
 
 vi.mock('@/api/admin', () => ({
@@ -36,34 +31,34 @@ vi.mock('@/api/admin', () => ({
       syncUpstreamModels: vi.fn().mockResolvedValue({ models: [], metadata: {} }),
       checkMixedChannelRisk: vi.fn().mockResolvedValue({ has_risk: false }),
       importCodexSession: vi.fn().mockResolvedValue({}),
-      createOpenAICodexPAT: vi.fn().mockResolvedValue({}),
+      createOpenAICodexPAT: vi.fn().mockResolvedValue({})
     },
     antigravity: {
-      refreshAntigravityToken: vi.fn().mockResolvedValue({ access_token: 'tok' }),
+      refreshAntigravityToken: vi.fn().mockResolvedValue({ access_token: 'tok' })
     },
     settings: {
       getWebSearchEmulationConfig: vi.fn().mockResolvedValue({ enabled: false, providers: [] }),
-      getSettings: vi.fn().mockResolvedValue({}),
+      getSettings: vi.fn().mockResolvedValue({})
     },
     tlsFingerprintProfiles: {
-      list: vi.fn().mockResolvedValue([]),
-    },
-  },
+      list: vi.fn().mockResolvedValue([])
+    }
+  }
 }))
 
 vi.mock('@/api/admin/accounts', () => ({
-  getAntigravityDefaultModelMapping: vi.fn().mockResolvedValue([]),
+  getAntigravityDefaultModelMapping: vi.fn().mockResolvedValue([])
 }))
 
-vi.mock('@/api/admin/openaiTwoFAImport', async () => {
-  const actual = await vi.importActual<typeof import('@/api/admin/openaiTwoFAImport')>(
-    '@/api/admin/openaiTwoFAImport'
+vi.mock('@/api/admin/openaiRelogin', async () => {
+  const actual = await vi.importActual<typeof import('@/api/admin/openaiRelogin')>(
+    '@/api/admin/openaiRelogin'
   )
   return {
     ...actual,
-    getOpenAITwoFAImportConfig: getOpenAITwoFAImportConfigMock,
     startOpenAITwoFAImport: startOpenAITwoFAImportMock,
     getOpenAITwoFAImportStatus: getOpenAITwoFAImportStatusMock,
+    deleteOpenAITwoFAImport: deleteOpenAITwoFAImportMock
   }
 })
 
@@ -71,7 +66,7 @@ vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
   return {
     ...actual,
-    useI18n: () => ({ t: (key: string) => key }),
+    useI18n: () => ({ t: (key: string) => key })
   }
 })
 
@@ -80,7 +75,7 @@ import CreateAccountModal from '../CreateAccountModal.vue'
 const BaseDialogStub = defineComponent({
   name: 'BaseDialog',
   props: { show: { type: Boolean, default: false } },
-  template: '<div v-if="show"><slot /><slot name="footer" /></div>',
+  template: '<div v-if="show"><slot /><slot name="footer" /></div>'
 })
 
 const OAuthAuthorizationFlowStub = defineComponent({
@@ -94,7 +89,7 @@ const OAuthAuthorizationFlowStub = defineComponent({
   data: () => ({ inputMethod: 'manual' }),
   emits: ['generate-url', 'cookie-auth', 'validate-refresh-token', 'validate-mobile-refresh-token',
     'validate-session-token', 'import-codex-session', 'import-codex-pat', 'import-sso', 'authorize-password'],
-  template: '<div data-testid="oauth-flow">OAuthFlow</div>',
+  template: '<div data-testid="oauth-flow">OAuthFlow</div>'
 })
 
 function mountModal() {
@@ -107,7 +102,7 @@ function mountModal() {
           name: 'CredentialEncryptionSetup',
           emits: ['ready'],
           mounted() { this.$emit('ready', true) },
-          template: '<div data-testid="credential-encryption-setup" />',
+          template: '<div data-testid="credential-encryption-setup" />'
         }),
         OAuthAuthorizationFlow: OAuthAuthorizationFlowStub,
         ConfirmDialog: true,
@@ -120,67 +115,81 @@ function mountModal() {
           name: 'GroupSelector',
           props: ['modelValue', 'groups', 'platform', 'mixedScheduling'],
           emits: ['update:modelValue'],
-          template: '<div data-testid="group-selector"></div>',
+          template: '<div data-testid="group-selector"></div>'
         }),
         ModelWhitelistSelector: defineComponent({
           name: 'ModelWhitelistSelector',
           props: ['modelValue', 'platform', 'syncCredentials'],
           emits: ['update:modelValue', 'upstream-synced'],
-          template: '<div data-testid="model-whitelist"></div>',
+          template: '<div data-testid="model-whitelist"></div>'
         }),
         QuotaLimitCard: true,
         HelpTooltip: true,
         CnBaseUrlPresets: true,
-        UpstreamGroupSyncButton: true,
-      },
-    },
+        UpstreamGroupSyncButton: true
+      }
+    }
   })
 }
 
 async function clickByText(wrapper: ReturnType<typeof mountModal>, text: string) {
-  const btn = wrapper.findAll('button').find(b => b.text().includes(text))
-  if (!btn) throw new Error(`Button with text "${text}" not found. Buttons: ${wrapper.findAll('button').map(b => JSON.stringify(b.text())).join(', ')}`)
+  const btn = wrapper.findAll('button').find(button => button.text().includes(text))
+  if (!btn) {
+    throw new Error(`Button with text "${text}" not found. Buttons: ${wrapper.findAll('button').map(button => JSON.stringify(button.text())).join(', ')}`)
+  }
   await btn.trigger('click')
   await nextTick()
 }
 
-describe('OpenAI 2FA import – step 2 rendering', () => {
+async function openTwoFA(wrapper: ReturnType<typeof mountModal>) {
+  await clickByText(wrapper, 'OpenAI')
+  await flushPromises()
+  await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
+  await wrapper.get('form#create-account-form').trigger('submit.prevent')
+  await flushPromises()
+}
+
+function job(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'job-1',
+    email: 'test-only@example.invalid',
+    status: 'succeeded',
+    stage: '',
+    action: 'created',
+    created_at: '',
+    ...overrides
+  }
+}
+
+describe('OpenAI 2FA per-account import', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     createAccountMock.mockResolvedValue({ id: 1, platform: 'openai', type: 'oauth' })
-    getOpenAITwoFAImportConfigMock.mockResolvedValue({ enabled: true })
-    startOpenAITwoFAImportMock.mockResolvedValue({ id: 'batch-1' })
-    getOpenAITwoFAImportStatusMock.mockResolvedValue({
-      id: 'batch-1',
-      status: 'running',
-      tasks: [],
-      created_at: '',
-    })
+    startOpenAITwoFAImportMock.mockReset()
+    getOpenAITwoFAImportStatusMock.mockReset()
+    deleteOpenAITwoFAImportMock.mockReset()
+    deleteOpenAITwoFAImportMock.mockResolvedValue(undefined)
+    startOpenAITwoFAImportMock.mockImplementation(async (payload: { email: string }) =>
+      job({ id: `job-${payload.email}`, email: payload.email, status: 'running', stage: 'logging_in', action: '' })
+    )
+    getOpenAITwoFAImportStatusMock.mockResolvedValue(job())
   })
   afterEach(() => vi.useRealTimers())
 
-  it('allows 2FA without an account name and keeps the result visible', async () => {
+  it('imports without an account name, keeps the result visible and closes on Back', async () => {
+    let polls = 0
+    getOpenAITwoFAImportStatusMock.mockImplementation(async () => {
+      polls += 1
+      return polls === 1
+        ? job({ status: 'running', stage: 'logging_in', action: '' })
+        : job({ status: 'succeeded', action: 'created', account_id: 42 })
+    })
     const wrapper = mountModal()
-
-    // Select OpenAI platform
-    await clickByText(wrapper, 'OpenAI')
-    await flushPromises()
-
-    // Should show 2FA login card; click it
-    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
-    await flushPromises()
+    await openTwoFA(wrapper)
 
     expect(wrapper.find('[data-tour="account-form-name"]').exists()).toBe(false)
-
-    // Submit step 1 → advances to step 2
-    await wrapper.get('form#create-account-form').trigger('submit.prevent')
-    await nextTick()
-    await flushPromises()
-
-    // Step 2 content should be present
-    expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="two-fa-start"]').exists()).toBe(true)
-
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.settings')
     await wrapper.get('#two-fa-credentials').setValue(
       'test-only@example.invalid----test-password----TESTSECRET'
     )
@@ -188,14 +197,14 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     await flushPromises()
 
     expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(1)
+    expect(startOpenAITwoFAImportMock.mock.calls[0][0]).toMatchObject({
+      email: 'test-only@example.invalid',
+      password: 'test-password',
+      mfa_secret: 'TESTSECRET',
+      credential_target: 'operations'
+    })
     expect(startOpenAITwoFAImportMock.mock.calls[0][0]).not.toHaveProperty('name')
 
-    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
-      id: 'batch-1',
-      status: 'finished',
-      created_at: '',
-      tasks: [{ index: 0, email: 'test-only@example.invalid', status: 'done' }],
-    })
     await vi.advanceTimersByTimeAsync(1500)
     await flushPromises()
 
@@ -203,109 +212,78 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     expect(wrapper.emitted('close')).toBeUndefined()
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.done')
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.importAnother')
-    expect(wrapper.find('[id="two-fa-credentials"]').exists()).toBe(false)
+    expect(deleteOpenAITwoFAImportMock).toHaveBeenCalledWith('job-test-only@example.invalid')
+
+    await clickByText(wrapper, 'common.back')
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('keeps failed records in memory and retries only incomplete entries', async () => {
+  it('keeps failed accounts and retries only those accounts', async () => {
+    const failed = 'failed@example.invalid'
+    const done = 'done@example.invalid'
+    startOpenAITwoFAImportMock.mockImplementation(async (payload: { email: string }) =>
+      job({ id: `job-${payload.email}`, email: payload.email, status: 'running', stage: 'logging_in', action: '' })
+    )
+    getOpenAITwoFAImportStatusMock.mockImplementation(async (id: string) =>
+      id === `job-${failed}`
+        ? job({ id, email: failed, status: 'failed', stage: 'logging_in', action: '', message: 'invalid_credentials' })
+        : job({ id, email: done, status: 'succeeded', action: 'created', account_id: 7 })
+    )
     const wrapper = mountModal()
-    await clickByText(wrapper, 'OpenAI')
-    await flushPromises()
-    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
-    await wrapper.get('form#create-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    const failedLine = 'failed@example.invalid----failed-password----FAILEDSECRET'
-    const doneLine = 'done@example.invalid----done-password----DONESECRET'
+    await openTwoFA(wrapper)
+    const failedLine = `${failed}----failed-password----FAILEDSECRET`
+    const doneLine = `${done}----done-password----DONESECRET`
     await wrapper.get('#two-fa-credentials').setValue(`${failedLine}\n${doneLine}`)
     await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
     await flushPromises()
 
-    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
-      id: 'batch-1',
-      status: 'finished',
-      created_at: '',
-      tasks: [
-        { index: 0, email: 'failed@example.invalid', status: 'failed', message: 'login_failed' },
-        { index: 1, email: 'done@example.invalid', status: 'done' },
-      ],
-    })
-    await vi.advanceTimersByTimeAsync(1500)
-    await flushPromises()
-
+    expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(2)
     expect(wrapper.emitted('close')).toBeUndefined()
     expect(wrapper.find('[data-testid="two-fa-retry"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.retry')
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.failed')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.done')
 
     startOpenAITwoFAImportMock.mockClear()
     await wrapper.get('[data-testid="two-fa-retry"]').trigger('click')
     await flushPromises()
 
     expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(1)
-    expect(startOpenAITwoFAImportMock.mock.calls[0][0].content).toBe(failedLine)
+    expect(startOpenAITwoFAImportMock.mock.calls[0][0].email).toBe(failed)
   })
 
-  it('accepts an optional email code URL and explains phone verification failures', async () => {
-    startOpenAITwoFAImportMock.mockClear()
+  it('sends the optional email code URL and explains phone verification', async () => {
+    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce(job({
+      status: 'failed',
+      stage: 'logging_in',
+      action: '',
+      message: 'phone_verification_required'
+    }))
     const wrapper = mountModal()
-    await clickByText(wrapper, 'OpenAI')
-    await flushPromises()
-    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
-    await wrapper.get('form#create-account-form').trigger('submit.prevent')
-    await flushPromises()
-
+    await openTwoFA(wrapper)
     const line = 'mail@example.invalid----mail-password----MAILSECRET----https://mail.example.invalid/getcode?id=mail%40example.invalid'
     await wrapper.get('#two-fa-credentials').setValue(line)
     await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
     await flushPromises()
 
     expect(startOpenAITwoFAImportMock).toHaveBeenCalledTimes(1)
-    expect(startOpenAITwoFAImportMock.mock.calls[0][0].content).toBe(line)
-
-    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
-      id: 'batch-1',
-      status: 'finished',
-      created_at: '',
-      tasks: [{
-        index: 0,
-        email: 'mail@example.invalid',
-        status: 'failed',
-        message: 'phone_verification_required',
-      }],
-    })
-    await vi.advanceTimersByTimeAsync(1500)
-    await flushPromises()
-
+    expect(startOpenAITwoFAImportMock.mock.calls[0][0].email_code_url)
+      .toBe('https://mail.example.invalid/getcode?id=mail%40example.invalid')
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.phoneVerificationRequired')
   })
 
   it('shows safe diagnostics when remote OAuth authorization is incomplete', async () => {
-    startOpenAITwoFAImportMock.mockClear()
+    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce(job({
+      status: 'failed',
+      stage: 'logging_in',
+      action: '',
+      message: 'oauth_authorization_incomplete oauth_step=callback oauth_reason=callback_code_missing provider_status=502'
+    }))
     const wrapper = mountModal()
-    await clickByText(wrapper, 'OpenAI')
-    await flushPromises()
-    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
-    await wrapper.get('form#create-account-form').trigger('submit.prevent')
-    await flushPromises()
-
+    await openTwoFA(wrapper)
     await wrapper.get('#two-fa-credentials').setValue(
       'oauth@example.invalid----oauth-password----OAUTHSECRET'
     )
     await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
-    await flushPromises()
-
-    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
-      id: 'batch-1',
-      status: 'finished',
-      created_at: '',
-      tasks: [{
-        index: 0,
-        email: 'oauth@example.invalid',
-        status: 'failed',
-        message: 'oauth_authorization_incomplete oauth_step=callback oauth_reason=callback_code_missing provider_status=502',
-      }],
-    })
-    await vi.advanceTimersByTimeAsync(1500)
     await flushPromises()
 
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.oauthAuthorizationIncomplete')
@@ -313,14 +291,8 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
   })
 
   it('rejects a non-HTTPS email code URL before starting', async () => {
-    startOpenAITwoFAImportMock.mockClear()
     const wrapper = mountModal()
-    await clickByText(wrapper, 'OpenAI')
-    await flushPromises()
-    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
-    await wrapper.get('form#create-account-form').trigger('submit.prevent')
-    await flushPromises()
-
+    await openTwoFA(wrapper)
     await wrapper.get('#two-fa-credentials').setValue(
       'mail@example.invalid----mail-password----MAILSECRET----http://mail.example.invalid/getcode'
     )
@@ -331,9 +303,47 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     expect(wrapper.text()).toContain('email code URL must use HTTPS')
   })
 
+  it('starts at most three independent account jobs at once', async () => {
+    const starters: Array<{ email: string; resolve: (value: ReturnType<typeof job>) => void }> = []
+    startOpenAITwoFAImportMock.mockImplementation((payload: { email: string }) =>
+      new Promise(resolve => starters.push({ email: payload.email, resolve }))
+    )
+    getOpenAITwoFAImportStatusMock.mockImplementation(async (id: string) =>
+      job({ id, status: 'succeeded', action: 'created', account_id: 1 })
+    )
+    const wrapper = mountModal()
+    await openTwoFA(wrapper)
+    await wrapper.get('#two-fa-credentials').setValue(
+      ['a', 'b', 'c', 'd'].map(name => `${name}@example.invalid----pw----SECRET`).join('\n')
+    )
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(starters).toHaveLength(3)
+    starters[0].resolve(job({
+      id: `job-${starters[0].email}`,
+      email: starters[0].email,
+      status: 'succeeded',
+      action: 'created',
+      account_id: 1
+    }))
+    await flushPromises()
+    expect(starters).toHaveLength(4)
+    for (const starter of starters.slice(1)) {
+      starter.resolve(job({
+        id: `job-${starter.email}`,
+        email: starter.email,
+        status: 'succeeded',
+        action: 'created',
+        account_id: 1
+      }))
+    }
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.done')
+  })
+
   it('moves back to the regular OAuth form when OAuth is selected', async () => {
     const wrapper = mountModal()
-
     await clickByText(wrapper, 'OpenAI')
     await flushPromises()
     await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')

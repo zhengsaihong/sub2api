@@ -40,6 +40,8 @@
         </div>
       </CredentialEncryptionSetup>
 
+      <OpenAIReloginSettings class="mb-5" />
+
       <section v-if="status.worker" class="mb-5 rounded-xl border border-gray-200 p-4 dark:border-gray-700" data-testid="reauth-runtime-status" role="status">
         <strong>{{ t('tokenGuardV2.runtimeTitle') }}</strong>
         <p>{{ t(`tokenGuardV2.runtimeStates.${runtimeState}`) }}</p>
@@ -212,6 +214,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import CredentialEncryptionSetup from '@/components/account/CredentialEncryptionSetup.vue'
+import OpenAIReloginSettings from '@/components/admin/operations/OpenAIReloginSettings.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { BaseDialog, Pagination } from '@/components/common'
 import { list as listAccounts } from '@/api/admin/accounts'
