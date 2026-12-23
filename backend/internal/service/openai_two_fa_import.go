@@ -63,12 +63,14 @@ type OpenAITwoFAImporter func(ctx context.Context, index int, entry OpenAITwoFAE
 // OpenAITwoFAImportJob is a stable, copyable view of one account's login and
 // import pipeline for HTTP polling. Login credentials are never returned.
 type OpenAITwoFAImportJob struct {
-	ID        string    `json:"id"`
-	Email     string    `json:"email"`
-	Status    string    `json:"status"`
-	Stage     string    `json:"stage,omitempty"`
-	Message   string    `json:"message,omitempty"`
-	Action    string    `json:"action,omitempty"`
-	AccountID int64     `json:"account_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	ID             string    `json:"id"`
+	Email          string    `json:"email"`
+	Status         string    `json:"status"`
+	Stage          string    `json:"stage,omitempty"`
+	Message        string    `json:"message,omitempty"`
+	Action         string    `json:"action,omitempty"`
+	QueuePosition  int       `json:"queue_position,omitempty"`
+	WaitingSeconds int       `json:"waiting_seconds,omitempty"`
+	AccountID      int64     `json:"account_id,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }

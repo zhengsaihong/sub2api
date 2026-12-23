@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -394,6 +395,40 @@ func TestOpenAITwoFAImportReportsIdleResponseTimeout(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Fatalf("idle timeout took too long: %s", elapsed)
+	}
+}
+
+func TestOpenAITwoFAImportReportsQueuedProgress(t *testing.T) {
+	reader, writer := io.Pipe()
+	svc := NewOpenAITwoFAImportService(&twoFAImportSettings{})
+	svc.loginResponseTimeout = 2 * time.Second
+	progressCh := make(chan twoFAProgress, 1)
+	release := make(chan struct{})
+	go func() {
+		_, _ = writer.Write([]byte(`{"type":"progress","status":"queued","position":32,"waiting_seconds":17}` + "\n"))
+		<-release
+		_, _ = writer.Write([]byte(`{"type":"result","payload":{"credential":{"access_token":"at"}}}` + "\n"))
+		_ = writer.Close()
+	}()
+	resultCh := make(chan error, 1)
+	go func() {
+		_, err := svc.readTwoFALoginResponse(context.Background(), reader, func(progress twoFAProgress) {
+			progressCh <- progress
+		})
+		resultCh <- err
+	}()
+
+	select {
+	case progress := <-progressCh:
+		if progress.Status != "queued" || progress.Position != 32 || progress.WaitingSeconds != 17 {
+			t.Fatalf("unexpected progress: %+v", progress)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("queued progress was not reported")
+	}
+	close(release)
+	if err := <-resultCh; err != nil {
+		t.Fatalf("read result: %v", err)
 	}
 }
 

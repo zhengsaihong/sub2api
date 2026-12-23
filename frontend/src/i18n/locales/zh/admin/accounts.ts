@@ -468,6 +468,7 @@ export default {
         startFailed: '批量导入启动失败',
         states: {
           waiting: '等待中',
+          queued: '排队中（第 {position} 位）',
           logging_in: '登录中',
           importing: '导入并登记凭证运营…',
           done: '已导入并加入凭证运营',
