@@ -169,7 +169,11 @@ const statusMessageKeys: Record<string, string> = {
   email_code_rejected: 'admin.accounts.twoFaImport.messages.emailCodeRejected',
   phone_verification_required: 'admin.accounts.twoFaImport.messages.phoneVerificationRequired',
   unsupported_verification_required: 'admin.accounts.twoFaImport.messages.unsupportedVerificationRequired',
-  human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired'
+  human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired',
+  login_response_timeout: 'admin.accounts.twoFaImport.messages.loginTimeout',
+  login_service_timeout: 'admin.accounts.twoFaImport.messages.loginTimeout',
+  login_service_unreachable: 'admin.accounts.twoFaImport.messages.loginServiceUnreachable',
+  login_read_error: 'admin.accounts.twoFaImport.messages.loginReadError'
 }
 
 const statusMessagePrefixKeys: Array<[string, string]> = [
