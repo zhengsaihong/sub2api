@@ -458,7 +458,7 @@ export default {
       twoFaImport: {
         title: '账号凭据（email----password----TOTP 密钥[----邮箱取码接口 URL]，每行一条）',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
-        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔）；可选第 4 列填写邮箱取码接口 HTTPS URL，遇到邮箱验证码时会自动读取并提交。最多 100 条，同时最多处理 3 个账号。导入后会在凭证运营中加密保存登录凭据并开启巡检、自动重登。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
+        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔）；可选第 4 列填写邮箱取码接口 HTTPS URL。最多 100 条，同时最多处理 3 个账号。容器内本地 Worker 会使用第一步选择的账号代理，请选择可用代理，避免容器直连触发 Cloudflare 验证。导入后会在凭证运营中加密保存登录凭据并开启巡检、自动重登；关闭弹窗后内存中的凭据会被清除。',
         start: '登录并导入',
         retry: '继续未完成的记录',
         stop: '停止刷新',
@@ -490,6 +490,11 @@ export default {
           localLoginRuntimeUnavailable: '容器内置的本地登录运行时不可用，请检查凭证运营运行状态。',
           localLoginTimeout: '本地登录超过 25 分钟未完成；请检查账号代理和登录状态后重试。',
           localLoginCredentialsIncomplete: '本地登录已结束，但没有返回完整的 OAuth 凭据。',
+          localLoginSecurityVerificationRequired: '容器出口触发了 Cloudflare 或人机验证；请在第一步为这批账号选择可用的账号代理后重试。',
+          localLoginEmailVerificationRequired: '该账号在本地登录时要求邮箱验证码；当前本地流程不会自动取码，请改用手动导入或配置可用的远端登录服务。',
+          localLoginPasswordRejected: '账号密码被拒绝，请核对凭据后重试。',
+          localLoginTotpRejected: 'TOTP 验证码被拒绝，请核对 2FA 密钥后重试。',
+          localLoginPhoneVerificationRequired: '该账号在本地登录时要求手机验证；请在官方页面完成验证后再试。',
           localLoginFailed: '本地登录未完成；请检查账号密码、TOTP 和账号代理后重试。'
         }
       },
