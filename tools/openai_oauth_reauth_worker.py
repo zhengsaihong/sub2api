@@ -1215,11 +1215,105 @@ def run_worker_pool(config: WorkerConfig) -> None:
                 child.join()
 
 
+class _IsolatedLoginAPI:
+    def __init__(self, tosub2_root: Path):
+        self.config = SimpleNamespace(tosub2_root=tosub2_root)
+        self.credential: dict[str, Any] | None = None
+        self.extra: dict[str, Any] = {}
+
+    def progress(self, _task_id: int, _stage: str) -> None:
+        return None
+
+    def credentials(self, _task_id: int, credentials: dict[str, Any], extra: dict[str, Any] | None = None):
+        self.credential = {**dict(extra or {}), **dict(credentials or {})}
+        self.extra = dict(extra or {})
+        return {"status": "succeeded"}
+
+    def private_protocol_diagnostics(self, _stdout: str, _stderr: str) -> None:
+        return None
+
+
+def _isolated_login_error_code(error: Exception) -> str:
+    message = str(error or "").lower()
+    if "timed out" in message:
+        return "local_login_timeout"
+    if "missing required fields" in message:
+        return "local_login_invalid_request"
+    if "tosub2_root" in message or "node.js" in message or "protocol-login" in message:
+        return "local_login_runtime_unavailable"
+    if "incomplete" in message or "did not produce valid oauth" in message:
+        return "local_login_credentials_incomplete"
+    return "local_login_failed"
+
+
+def run_isolated_login() -> int:
+    """Run one password/TOTP first login using stdin/stdout only.
+
+    The request contains login secrets and the response contains OAuth tokens,
+    so this mode deliberately writes no files and configures no application
+    logger. The parent process treats both streams as sensitive in-memory data.
+    """
+    raw = sys.stdin.buffer.read(64 * 1024 + 1)
+    if len(raw) > 64 * 1024:
+        print(json.dumps({"status": "failed", "error_code": "local_login_invalid_request"}), flush=True)
+        return 1
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        print(json.dumps({"status": "failed", "error_code": "local_login_invalid_request"}), flush=True)
+        return 1
+    if not isinstance(payload, dict):
+        print(json.dumps({"status": "failed", "error_code": "local_login_invalid_request"}), flush=True)
+        return 1
+    root_raw = os.getenv("TOSUB2_ROOT", "").strip()
+    root = Path(root_raw).expanduser().resolve() if root_raw else None
+    if root is None:
+        print(json.dumps({"status": "failed", "error_code": "local_login_runtime_unavailable"}), flush=True)
+        return 1
+    claim = {
+        "task_id": 1,
+        "account_id": 1,
+        "login_email": str(payload.get("email") or "").strip(),
+        "engine": "local_worker",
+        "credential_mode": "password_totp",
+        "password": str(payload.get("password") or ""),
+        "totp_secret": str(payload.get("totp_secret") or "").strip(),
+        "proxy_url": str(payload.get("proxy_url") or "").strip(),
+    }
+    api = _IsolatedLoginAPI(root)
+    try:
+        process_password_claim(api, claim)
+    except WorkerError as exc:
+        print(json.dumps({"status": "failed", "error_code": _isolated_login_error_code(exc)}), flush=True)
+        return 1
+    except Exception:
+        print(json.dumps({"status": "failed", "error_code": "local_login_failed"}), flush=True)
+        return 1
+    credential = api.credential
+    if not isinstance(credential, dict) or not all(
+        isinstance(credential.get(key), str) and credential[key].strip()
+        for key in ("access_token", "refresh_token", "id_token")
+    ):
+        print(json.dumps({"status": "failed", "error_code": "local_login_credentials_incomplete"}), flush=True)
+        return 1
+    print(
+        json.dumps(
+            {"status": "succeeded", "credential": credential, "extra": api.extra},
+            separators=(",", ":"),
+        ),
+        flush=True,
+    )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="claim at most one task, then exit")
     parser.add_argument("--check", action="store_true", help="validate local configuration without claiming a task")
+    parser.add_argument("--isolated-login", action="store_true", help="run one password/TOTP login using stdin/stdout")
     args = parser.parse_args()
+    if args.isolated_login:
+        return run_isolated_login()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         config = WorkerConfig.from_env()

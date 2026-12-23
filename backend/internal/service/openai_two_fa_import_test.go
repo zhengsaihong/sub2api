@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -484,6 +486,84 @@ func TestOpenAITwoFAImportLoginExplainsMissingEmailCodeURL(t *testing.T) {
 	}, "")
 	if err == nil || err.Error() != "email_verification_required" {
 		t.Fatalf("error = %v, want email_verification_required", err)
+	}
+}
+
+func TestOpenAITwoFAImportLoginUsesBundledLocalRuntime(t *testing.T) {
+	email := "local-worker@example.invalid"
+	runtimeDir := t.TempDir()
+	for _, path := range []string{
+		filepath.Join(runtimeDir, "tosub2", "src", "protocol-login.mjs"),
+		filepath.Join(runtimeDir, "tosub2", "src", "tls-transport.mjs"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatalf("write runtime file: %v", err)
+		}
+	}
+	for _, name := range []string{"worker.py", "node"} {
+		if err := os.WriteFile(filepath.Join(runtimeDir, name), []byte("fixture"), 0o600); err != nil {
+			t.Fatalf("write runtime file: %v", err)
+		}
+	}
+	idToken := twoFATestIDToken(email, []string{openai.ClientID}, time.Now().Add(time.Hour))
+	responseBody, err := json.Marshal(map[string]any{
+		"status": "succeeded",
+		"credential": map[string]any{
+			"access_token": "at", "refresh_token": "rt", "id_token": idToken,
+			"account_id": "workspace-1", "plan_type": "plus", "ignored": "drop-me",
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal response: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(runtimeDir, "response.json"), responseBody, 0o600); err != nil {
+		t.Fatalf("write response: %v", err)
+	}
+	pythonStub := `#!/bin/sh
+set -eu
+payload=$(cat)
+case "$payload" in
+  *'"email":"local-worker@example.invalid"'*'"proxy_url":"http://proxy.test:8080"'*) ;;
+  *) echo '{"status":"failed","error_code":"local_login_invalid_request"}'; exit 1 ;;
+esac
+cat "$(dirname "$0")/response.json"
+`
+	if err := os.WriteFile(filepath.Join(runtimeDir, "python"), []byte(pythonStub), 0o700); err != nil {
+		t.Fatalf("write python stub: %v", err)
+	}
+	svc := NewOpenAITwoFAImportService()
+	svc.endpoint = ""
+	svc.localRuntimeDir = runtimeDir
+
+	credential, err := svc.login(context.Background(), OpenAITwoFAEntry{
+		Email: email, Password: "synthetic-password", MFASecret: "synthetic-totp",
+	}, "http://proxy.test:8080")
+	if err != nil {
+		t.Fatalf("local login: %v", err)
+	}
+	if credential["access_token"] != "at" || credential["account_id"] != "workspace-1" {
+		t.Fatalf("unexpected local credential: %+v", credential)
+	}
+	if _, leaked := credential["ignored"]; leaked {
+		t.Fatalf("unexpected local credential field survived sanitization: %+v", credential)
+	}
+}
+
+func TestOpenAITwoFAImportServiceSelectsLocalRuntimeUnlessEndpointIsExplicit(t *testing.T) {
+	t.Setenv("SUB2API_REAUTH_RUNTIME_ROOT", t.TempDir())
+	t.Setenv("OPENAI_TWO_FA_LOGIN_ENDPOINT", "")
+	svc := NewOpenAITwoFAImportService()
+	if svc.localRuntimeDir == "" || svc.endpoint != "" || !svc.EndpointConfigured() {
+		t.Fatalf("bundled runtime was not selected: runtime=%q endpoint=%q", svc.localRuntimeDir, svc.endpoint)
+	}
+
+	t.Setenv("OPENAI_TWO_FA_LOGIN_ENDPOINT", "https://login.example.test/relogin")
+	svc = NewOpenAITwoFAImportService()
+	if svc.localRuntimeDir != "" || svc.endpoint != "https://login.example.test/relogin" {
+		t.Fatalf("explicit endpoint must win: runtime=%q endpoint=%q", svc.localRuntimeDir, svc.endpoint)
 	}
 }
 

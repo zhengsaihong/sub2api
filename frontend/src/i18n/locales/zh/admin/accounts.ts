@@ -486,7 +486,11 @@ export default {
           humanVerificationRequired: '该账号需要人机或安全验证，请在官方页面完成后再重试。',
           challengeNotFound: '验证码挑战已失效，Session Studio 未识别到本次登录会话；请重新发起该账号登录。',
           oauthAuthorizationIncomplete: '密码 / TOTP 已验证，但远端 Session Studio 未完成 Codex OAuth 授权；可单独重试或改用手动导入。',
-          oauthLoginRequired: '密码 / TOTP 已验证，但远端 Session Studio 在 Codex OAuth 授权时仍被要求重新登录；可单独重试或改用手动导入。'
+          oauthLoginRequired: '密码 / TOTP 已验证，但远端 Session Studio 在 Codex OAuth 授权时仍被要求重新登录；可单独重试或改用手动导入。',
+          localLoginRuntimeUnavailable: '容器内置的本地登录运行时不可用，请检查凭证运营运行状态。',
+          localLoginTimeout: '本地登录超过 25 分钟未完成；请检查账号代理和登录状态后重试。',
+          localLoginCredentialsIncomplete: '本地登录已结束，但没有返回完整的 OAuth 凭据。',
+          localLoginFailed: '本地登录未完成；请检查账号密码、TOTP 和账号代理后重试。'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',
