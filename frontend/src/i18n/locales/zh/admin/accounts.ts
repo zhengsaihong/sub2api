@@ -483,7 +483,10 @@ export default {
           emailCodeRejected: '邮箱验证码未通过，请确认取码接口返回的是本次最新验证码。',
           phoneVerificationRequired: '该账号需要手机验证码，当前不支持自动完成；请在官方页面完成手机验证后再试。',
           unsupportedVerificationRequired: '账号触发了暂不支持的额外验证，请在官方页面完成后再试。',
-          humanVerificationRequired: '该账号需要人机或安全验证，请在官方页面完成后再重试。'
+          humanVerificationRequired: '该账号需要人机或安全验证，请在官方页面完成后再重试。',
+          challengeNotFound: '验证码挑战已失效，Session Studio 未识别到本次登录会话；请重新发起该账号登录。',
+          oauthAuthorizationIncomplete: '密码 / TOTP 已验证，但远端 Session Studio 未完成 Codex OAuth 授权；可单独重试或改用手动导入。',
+          oauthLoginRequired: '密码 / TOTP 已验证，但远端 Session Studio 在 Codex OAuth 授权时仍被要求重新登录；可单独重试或改用手动导入。'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',
