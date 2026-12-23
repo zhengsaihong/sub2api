@@ -172,8 +172,8 @@ func TestCredentialImportRoutesOmitAuditBodies(t *testing.T) {
 	}{
 		{http.MethodPut, "/api/v1/admin/accounts/:id/ollama-cloud-usage/session", "/api/v1/admin/accounts/7/ollama-cloud-usage/session",
 			`{"session":"wos-session=audit-canary-cookie; __Secure-authjs.session-token.0=audit-canary-shard"}`},
-		{http.MethodPost, "/api/v1/admin/openai/two-fa/import", "/api/v1/admin/openai/two-fa/import",
-			`{"content":"test@example.invalid----audit-canary-password----audit-canary-secret"}`},
+		{http.MethodPost, "/api/v1/admin/account-ops/relogin/two-fa-login", "/api/v1/admin/account-ops/relogin/two-fa-login",
+			`{"email":"test@example.invalid","password":"audit-canary-password","mfa_secret":"audit-canary-secret"}`},
 	} {
 		router.Handle(tc.method, tc.route, func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"ok": true})

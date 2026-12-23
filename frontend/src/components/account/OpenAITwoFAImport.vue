@@ -1,19 +1,11 @@
 <template>
   <div class="space-y-4">
     <CredentialEncryptionSetup @ready="encryptionReady = $event" />
-    <p class="input-hint">
-      {{ t('admin.accounts.twoFaImport.hint') }}
-    </p>
+    <p class="input-hint">{{ t('admin.accounts.twoFaImport.hint') }}</p>
+    <a href="/admin/token-guard-v2#relogin-service" target="_blank" rel="noopener noreferrer" class="text-sm text-primary-600">
+      {{ t('admin.accounts.twoFaImport.settings') }}
+    </a>
 
-    <!-- Endpoint not configured warning -->
-    <div
-      v-if="endpointMissing"
-      class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-200"
-    >
-      {{ t('admin.accounts.twoFaImport.endpointNotConfigured') }}
-    </div>
-
-    <!-- Credential textarea -->
     <template v-if="!rows.length">
       <label for="two-fa-credentials" class="input-label">
         {{ t('admin.accounts.twoFaImport.title') }}
@@ -31,25 +23,22 @@
       />
     </template>
 
-    <!-- Per-entry validation preview (before start) -->
     <ul v-if="preview.length && !rows.length" class="space-y-1 text-sm text-gray-600 dark:text-gray-400">
-      <li v-for="(item, i) in preview" :key="i">{{ i + 1 }}. {{ item.email }}</li>
+      <li v-for="(item, index) in preview" :key="item.email">{{ index + 1 }}. {{ item.email }}</li>
     </ul>
 
-    <!-- Parse error -->
-    <p v-if="parseError" role="alert" class="text-sm text-red-600 dark:text-red-400">
-      {{ parseError }}
+    <p v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
+      {{ error }}
     </p>
 
-    <!-- Status list (while running or finished) -->
     <ul v-if="rows.length" class="space-y-2" aria-live="polite">
       <li
-        v-for="row in rows"
-        :key="row.email"
+        v-for="(row, index) in rows"
+        :key="row.entry.email"
         class="flex items-start justify-between gap-4 text-sm"
       >
         <div class="min-w-0">
-          <span class="block truncate text-gray-800 dark:text-gray-200">{{ row.index + 1 }}. {{ row.email }}</span>
+          <span class="block truncate text-gray-800 dark:text-gray-200">{{ index + 1 }}. {{ row.entry.email }}</span>
           <small
             v-if="row.message"
             class="mt-1 block text-xs leading-5 text-red-600 dark:text-red-400"
@@ -63,41 +52,28 @@
       </li>
     </ul>
 
-    <!-- Action buttons -->
-    <div class="flex gap-3">
+    <div class="flex flex-wrap gap-3">
       <button
-        v-if="!busy && !rows.length"
+        v-if="!busy && (!rows.length || hasPending)"
         type="button"
         class="btn btn-primary"
-        :disabled="endpointMissing || !encryptionReady || raw.trim() === ''"
-        data-testid="two-fa-start"
+        :disabled="!encryptionReady || raw.trim() === '' && !rows.length"
+        :data-testid="rows.length ? 'two-fa-retry' : 'two-fa-start'"
         @click="run"
       >
-        {{ t('admin.accounts.twoFaImport.start') }}
+        {{ t(rows.length ? 'admin.accounts.twoFaImport.retry' : 'admin.accounts.twoFaImport.start') }}
       </button>
       <button
-        v-if="!busy && hasRetryable && batchStatus === 'finished'"
+        v-if="busy || hasOwnedJobs"
         type="button"
-        class="btn btn-primary"
-        data-testid="two-fa-retry"
-        :disabled="endpointMissing || !encryptionReady"
-        @click="retryFailed"
+        class="btn btn-secondary"
+        data-testid="two-fa-stop"
+        @click="stop"
       >
-        {{ t('admin.accounts.twoFaImport.retry') }}
-      </button>
-      <button v-if="busy" type="button" class="btn btn-secondary" @click="stopPolling">
         {{ t('admin.accounts.twoFaImport.stop') }}
       </button>
       <button
-        v-if="!busy && batchStatus === 'running' && batchId"
-        type="button"
-        class="btn btn-secondary"
-        @click="resumePolling"
-      >
-        {{ t('admin.accounts.twoFaImport.resume') }}
-      </button>
-      <button
-        v-if="!busy && batchStatus === 'finished' && rows.length"
+        v-if="!busy && rows.length && !hasOwnedJobs"
         type="button"
         class="btn btn-secondary"
         @click="reset"
@@ -109,53 +85,48 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CredentialEncryptionSetup from './CredentialEncryptionSetup.vue'
 import {
-  getOpenAITwoFAImportConfig,
+  deleteOpenAITwoFAImport,
   getOpenAITwoFAImportStatus,
   parseOpenAITwoFAText,
   startOpenAITwoFAImport,
-  type OpenAITwoFABatchSnapshot,
-  type OpenAITwoFATaskSnapshot,
-  type OpenAITwoFATaskStatus,
-  type OpenAITwoFAImportStartRequest,
-} from '@/api/admin/openaiTwoFAImport'
+  type OpenAITwoFAImportAccountConfig,
+  type OpenAITwoFAImportJob,
+  type OpenAIReloginCredentials
+} from '@/api/admin/openaiRelogin'
 
-type Row = OpenAITwoFATaskSnapshot
+type RowStatus = 'waiting' | 'logging_in' | 'importing' | 'done' | 'skipped' | 'failed' | 'import_failed'
+type Row = {
+  entry: OpenAIReloginCredentials
+  status: RowStatus
+  message?: string
+  accountId?: number
+  jobId?: string
+  cleanup?: Promise<void>
+  retiring?: boolean
+}
 
 const props = defineProps<{
-  config: Omit<OpenAITwoFAImportStartRequest, 'content'>
+  config: OpenAITwoFAImportAccountConfig
 }>()
 
 const emit = defineEmits<{
   busy: [value: boolean]
-  completed: [snapshot: OpenAITwoFABatchSnapshot]
+  completed: [summary: { created: number; skipped: number; failed: number }]
 }>()
 
 const { t } = useI18n()
-
+const pipelineLimit = 3
 const raw = ref('')
 const rows = ref<Row[]>([])
-const submittedRaw = ref('')
-const parseError = ref('')
+const error = ref('')
 const busy = ref(false)
-const batchId = ref<string | null>(null)
-const batchStatus = ref<'running' | 'finished' | null>(null)
-const endpointMissing = ref(false)
 const encryptionReady = ref(false)
-let pollTimer: ReturnType<typeof setTimeout> | null = null
 let disposed = false
-
-onMounted(async () => {
-  try {
-    const cfg = await getOpenAITwoFAImportConfig()
-    endpointMissing.value = !cfg.enabled
-  } catch {
-    endpointMissing.value = true
-  }
-})
+let controller: AbortController | undefined
 
 const preview = computed(() => {
   if (!raw.value.trim()) return []
@@ -166,19 +137,28 @@ const preview = computed(() => {
   }
 })
 
-watch(raw, () => { parseError.value = '' })
+const hasPending = computed(() =>
+  rows.value.some(row => row.status !== 'done' && row.status !== 'skipped')
+)
+const hasOwnedJobs = computed(() => rows.value.some(row => row.jobId || row.cleanup))
 
-const hasRetryable = computed(() =>
-  rows.value.some(r => r.status === 'failed' || r.status === 'import_failed')
+watch(
+  () => busy.value || hasOwnedJobs.value,
+  value => {
+    if (!disposed) emit('busy', value)
+  },
+  { flush: 'sync' }
 )
 
-function statusClass(status: OpenAITwoFATaskStatus) {
+watch(raw, () => { error.value = '' })
+
+function statusClass(status: RowStatus) {
   return {
     'text-gray-400 dark:text-gray-500': status === 'waiting',
     'text-blue-600 dark:text-blue-400': status === 'logging_in' || status === 'importing',
     'text-green-600 dark:text-green-400': status === 'done',
     'text-amber-600 dark:text-amber-400': status === 'skipped',
-    'text-red-600 dark:text-red-400': status === 'failed' || status === 'import_failed',
+    'text-red-600 dark:text-red-400': status === 'failed' || status === 'import_failed'
   }
 }
 
@@ -189,13 +169,13 @@ const statusMessageKeys: Record<string, string> = {
   email_code_rejected: 'admin.accounts.twoFaImport.messages.emailCodeRejected',
   phone_verification_required: 'admin.accounts.twoFaImport.messages.phoneVerificationRequired',
   unsupported_verification_required: 'admin.accounts.twoFaImport.messages.unsupportedVerificationRequired',
-  human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired',
+  human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired'
 }
 
 const statusMessagePrefixKeys: Array<[string, string]> = [
   ['challenge_not_found', 'admin.accounts.twoFaImport.messages.challengeNotFound'],
   ['oauth_authorization_incomplete', 'admin.accounts.twoFaImport.messages.oauthAuthorizationIncomplete'],
-  ['oauth_login_required', 'admin.accounts.twoFaImport.messages.oauthLoginRequired'],
+  ['oauth_login_required', 'admin.accounts.twoFaImport.messages.oauthLoginRequired']
 ]
 
 function statusMessage(message: string) {
@@ -213,136 +193,166 @@ function statusMessage(message: string) {
   return message
 }
 
-async function run() {
-  if (busy.value || endpointMissing.value || !encryptionReady.value) return
-  parseError.value = ''
-  let parsed: Array<{ email: string }>
-  try {
-    parsed = parseOpenAITwoFAText(raw.value)
-  } catch (e: unknown) {
-    parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.invalidBatch')
+function pollDelay(signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, 1500)
+    signal.addEventListener('abort', finish, { once: true })
+    if (signal.aborted) finish()
+  })
+}
+
+function applyJob(row: Row, job: OpenAITwoFAImportJob) {
+  if (job.status === 'running') {
+    row.status = job.stage === 'importing' ? 'importing' : 'logging_in'
+    row.message = undefined
     return
   }
-
-  setBusy(true)
-  try {
-    const enteredRaw = raw.value
-    const startRes = await startOpenAITwoFAImport({ ...props.config, content: enteredRaw })
-    batchId.value = startRes.id
-    submittedRaw.value = enteredRaw
-    rows.value = parsed.map((entry, index) => ({
-      index,
-      email: entry.email,
-      status: 'waiting',
-    }))
-    batchStatus.value = 'running'
-    raw.value = ''
-    schedulePoll()
-  } catch (e: unknown) {
-    parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.startFailed')
-    setBusy(false)
+  row.accountId = job.account_id
+  if (job.status === 'succeeded') {
+    row.status = job.action === 'skipped' ? 'skipped' : 'done'
+    row.message = undefined
+    row.entry.password = ''
+    row.entry.mfa_secret = ''
+    return
   }
+  row.status = job.stage === 'importing' ? 'import_failed' : 'failed'
+  row.message = job.message || 'login_failed'
 }
 
-async function retryFailed() {
-  if (busy.value || endpointMissing.value || !encryptionReady.value || !hasRetryable.value) return
-  const failed = new Set(
-    rows.value
-      .filter(row => row.status === 'failed' || row.status === 'import_failed')
-      .map(row => row.email)
-  )
-  const content = submittedRaw.value
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean)
-    .filter(line => {
-      const separator = line.includes('----') ? '----' : ','
-      return failed.has(line.split(separator)[0].trim().toLowerCase())
-    })
-    .join('\n')
-  if (!content) return
-
-  setBusy(true)
-  parseError.value = ''
-  try {
-    const startRes = await startOpenAITwoFAImport({ ...props.config, content })
-    batchId.value = startRes.id
-    for (const row of rows.value) {
-      if (failed.has(row.email)) {
-        row.status = 'waiting'
-        row.message = undefined
-      }
-    }
-    batchStatus.value = 'running'
-    schedulePoll()
-  } catch (e: unknown) {
-    parseError.value = e instanceof Error ? e.message : t('admin.accounts.twoFaImport.startFailed')
-    setBusy(false)
-  }
+function discardJob(row: Row): Promise<void> {
+  if (row.cleanup) return row.cleanup
+  if (!row.jobId) return Promise.resolve()
+  const id = row.jobId
+  row.retiring = true
+  row.cleanup = deleteOpenAITwoFAImport(id).then(() => {
+    if (row.jobId === id) row.jobId = undefined
+    row.retiring = false
+  }).finally(() => {
+    row.cleanup = undefined
+  })
+  return row.cleanup
 }
 
-function schedulePoll() {
-  if (disposed) return
-  pollTimer = setTimeout(async () => {
-    if (!batchId.value || disposed) return
+async function run() {
+  if (busy.value || disposed || !encryptionReady.value) return
+  error.value = ''
+  if (!rows.value.length) {
     try {
-      const snap = await getOpenAITwoFAImportStatus(batchId.value)
-      const updates = new Map(snap.tasks.map(task => [task.email, task]))
-      rows.value = rows.value.map(row => {
-        const update = updates.get(row.email)
-        return update
-          ? {
-              ...row,
-              status: update.status,
-              message: update.message,
-              account_id: update.account_id,
-            }
-          : row
-      })
-      batchStatus.value = snap.status
-      if (snap.status !== 'finished') {
-        schedulePoll()
-      } else {
-        setBusy(false)
-        if (!hasRetryable.value) submittedRaw.value = ''
-        emit('completed', snap)
-      }
-    } catch {
-      schedulePoll()
+      rows.value = parseOpenAITwoFAText(raw.value).map(entry => ({ entry, status: 'waiting' }))
+      raw.value = ''
+    } catch (cause: unknown) {
+      error.value = cause instanceof Error ? cause.message : t('admin.accounts.twoFaImport.invalidBatch')
+      return
     }
-  }, 1500)
+  }
+  if (!rows.value.length) return
+
+  busy.value = true
+  controller = new AbortController()
+  const { signal } = controller
+  const batchRows = rows.value
+  try {
+    const pending = batchRows
+      .filter(row => row.status !== 'done' && row.status !== 'skipped')
+      .sort((a, b) => Number(Boolean(b.jobId)) - Number(Boolean(a.jobId)))
+    let next = 0
+    const worker = async () => {
+      while (!signal.aborted && !disposed) {
+        const row = pending[next++]
+        if (!row) return
+        if (!await runRow(row, signal)) return
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(pipelineLimit, pending.length) }, worker))
+  } finally {
+    const cleanups = batchRows.flatMap(row => row.cleanup ? [row.cleanup.catch(() => {})] : [])
+    await Promise.all(cleanups)
+    controller = undefined
+    busy.value = false
+  }
+  if (!signal.aborted && !disposed) emit('completed', {
+    created: batchRows.filter(row => row.status === 'done').length,
+    skipped: batchRows.filter(row => row.status === 'skipped').length,
+    failed: batchRows.filter(row => row.status === 'failed' || row.status === 'import_failed').length
+  })
 }
 
-function stopPolling() {
-  if (pollTimer != null) clearTimeout(pollTimer)
-  pollTimer = null
-  setBusy(false)
+async function runRow(row: Row, signal: AbortSignal): Promise<boolean> {
+  try {
+    if (row.retiring) await discardJob(row)
+    signal.throwIfAborted()
+    if (!row.jobId) {
+      row.status = 'logging_in'
+      row.message = undefined
+      // Do not abort the short POST: an already accepted job ID must stay owned.
+      const started = await startOpenAITwoFAImport({
+        ...props.config,
+        ...row.entry,
+        credential_target: 'operations'
+      })
+      row.jobId = started.id
+    }
+    signal.throwIfAborted()
+    let job = await getOpenAITwoFAImportStatus(row.jobId, { signal })
+    signal.throwIfAborted()
+    applyJob(row, job)
+    while (job.status === 'running') {
+      await pollDelay(signal)
+      signal.throwIfAborted()
+      job = await getOpenAITwoFAImportStatus(row.jobId, { signal })
+      signal.throwIfAborted()
+      applyJob(row, job)
+    }
+    await discardJob(row)
+  } catch (cause: unknown) {
+    if (signal.aborted) {
+      try {
+        await discardJob(row)
+      } catch {
+        // Keep ownership so an explicit cleanup/retry cannot create a duplicate.
+      }
+      if (row.status !== 'done' && row.status !== 'skipped') row.status = 'waiting'
+      row.message = undefined
+      return !row.jobId
+    }
+    if (!row.jobId) {
+      row.status = 'failed'
+      row.message = cause instanceof Error ? cause.message : 'start_failed'
+    }
+  }
+  return !row.jobId
 }
 
-function resumePolling() {
-  if (busy.value || !batchId.value || batchStatus.value !== 'running') return
-  setBusy(true)
-  schedulePoll()
+async function stop() {
+  controller?.abort()
+  const ownsBusy = !busy.value
+  if (ownsBusy) busy.value = true
+  try {
+    await Promise.all(rows.value.filter(row => row.jobId || row.cleanup)
+      .map(row => discardJob(row).catch(() => {})))
+  } finally {
+    if (ownsBusy) busy.value = false
+  }
 }
 
 function reset() {
-  stopPolling()
+  if (busy.value || hasOwnedJobs.value) return
+  for (const row of rows.value) void discardJob(row).catch(() => {})
   rows.value = []
   raw.value = ''
-  submittedRaw.value = ''
-  parseError.value = ''
-  batchId.value = null
-  batchStatus.value = null
-}
-
-function setBusy(val: boolean) {
-  busy.value = val
-  emit('busy', val)
+  error.value = ''
 }
 
 onBeforeUnmount(() => {
   disposed = true
-  stopPolling()
-  submittedRaw.value = ''
+  controller?.abort()
+  for (const row of rows.value) void discardJob(row).catch(() => {})
+  rows.value = []
+  raw.value = ''
 })
 </script>
