@@ -7,9 +7,9 @@ import (
 // Only the authenticated worker receives these headers. Account views expose
 // the engine name, never the remote service's authentication material.
 func (s *OpenAIOAuthReauthService) sessionStudioConfig(ctx context.Context) (string, map[string]string, error) {
-	cfg, err := loadOpenAIReloginConfig(ctx, s.settings)
-	if err != nil {
-		return "", nil, err
-	}
-	return cfg.ReloginEndpoint, cfg.ReloginHeaders, nil
+	_ = ctx
+	return OpenAIOAuthReauthDefaultSessionStudioEndpoint, map[string]string{
+		"X-Session-Studio-Relogin": "1",
+		"X-Session-Studio-Client":  "{{uuid}}",
+	}, nil
 }
