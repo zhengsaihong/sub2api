@@ -229,7 +229,7 @@ export default {
       twoFaImport: {
         title: 'Account credentials (email----password----TOTP secret[----email code API URL], one per line)',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
-        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported); optionally add an HTTPS email code API URL as the fourth field. Up to 100 entries and 3 concurrent logins. The bundled local Worker uses the account proxy selected in step 1; choose a working proxy to avoid a Cloudflare challenge from the container egress. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled; credentials kept for retry are cleared when the dialog closes.',
+        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported); optionally add an HTTPS email code API URL as the fourth field. It is queried only when the login requests an email verification code. Up to 100 entries and 3 concurrent logins. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
         start: 'Login and Import',
         retry: 'Continue Incomplete Records',
         stop: 'Stop Watching',
@@ -257,16 +257,7 @@ export default {
           humanVerificationRequired: 'This account requires a human or security verification. Complete it in the official login page and retry.',
           challengeNotFound: 'The verification challenge is no longer valid and Session Studio could not find this login session. Start the account login again.',
           oauthAuthorizationIncomplete: 'The password and TOTP were accepted, but the remote Session Studio did not complete Codex OAuth authorization. Retry this account alone or import it manually.',
-          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.',
-          localLoginRuntimeUnavailable: 'The bundled local login runtime is unavailable. Check Credential Operations runtime status.',
-          localLoginTimeout: 'The local login did not finish within 25 minutes. Check the account proxy and login state, then retry.',
-          localLoginCredentialsIncomplete: 'The local login finished without returning complete OAuth credentials.',
-          localLoginSecurityVerificationRequired: 'The container egress triggered a Cloudflare or human verification challenge. Select a working account proxy in step 1 and retry.',
-          localLoginEmailVerificationRequired: 'This account requested an email verification code during local login. The local flow does not fetch that code yet; use manual import or configure a working remote login endpoint.',
-          localLoginPasswordRejected: 'The account password was rejected. Check the credentials and retry.',
-          localLoginTotpRejected: 'The TOTP code was rejected. Check the 2FA secret and retry.',
-          localLoginPhoneVerificationRequired: 'This account requested phone verification during local login. Complete it on the official login page and retry.',
-          localLoginFailed: 'The local login did not complete. Check the account password, TOTP, and account proxy, then retry.'
+          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',

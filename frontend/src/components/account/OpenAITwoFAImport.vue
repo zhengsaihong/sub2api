@@ -190,17 +190,6 @@ const statusMessageKeys: Record<string, string> = {
   phone_verification_required: 'admin.accounts.twoFaImport.messages.phoneVerificationRequired',
   unsupported_verification_required: 'admin.accounts.twoFaImport.messages.unsupportedVerificationRequired',
   human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired',
-  local_login_runtime_unavailable: 'admin.accounts.twoFaImport.messages.localLoginRuntimeUnavailable',
-  local_login_timeout: 'admin.accounts.twoFaImport.messages.localLoginTimeout',
-  local_login_credentials_incomplete: 'admin.accounts.twoFaImport.messages.localLoginCredentialsIncomplete',
-  local_login_security_verification_required: 'admin.accounts.twoFaImport.messages.localLoginSecurityVerificationRequired',
-  local_login_email_verification_required: 'admin.accounts.twoFaImport.messages.localLoginEmailVerificationRequired',
-  local_login_password_rejected: 'admin.accounts.twoFaImport.messages.localLoginPasswordRejected',
-  local_login_totp_rejected: 'admin.accounts.twoFaImport.messages.localLoginTotpRejected',
-  local_login_phone_verification_required: 'admin.accounts.twoFaImport.messages.localLoginPhoneVerificationRequired',
-  local_login_failed: 'admin.accounts.twoFaImport.messages.localLoginFailed',
-  local_login_no_result: 'admin.accounts.twoFaImport.messages.localLoginFailed',
-  local_login_invalid_request: 'admin.accounts.twoFaImport.messages.localLoginFailed',
 }
 
 const statusMessagePrefixKeys: Array<[string, string]> = [
