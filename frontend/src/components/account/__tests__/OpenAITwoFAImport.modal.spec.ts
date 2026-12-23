@@ -279,39 +279,6 @@ describe('OpenAI 2FA import – step 2 rendering', () => {
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.phoneVerificationRequired')
   })
 
-  it('shows safe diagnostics when remote OAuth authorization is incomplete', async () => {
-    startOpenAITwoFAImportMock.mockClear()
-    const wrapper = mountModal()
-    await clickByText(wrapper, 'OpenAI')
-    await flushPromises()
-    await clickByText(wrapper, 'admin.accounts.types.twoFaLogin')
-    await wrapper.get('form#create-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    await wrapper.get('#two-fa-credentials').setValue(
-      'oauth@example.invalid----oauth-password----OAUTHSECRET'
-    )
-    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
-    await flushPromises()
-
-    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce({
-      id: 'batch-1',
-      status: 'finished',
-      created_at: '',
-      tasks: [{
-        index: 0,
-        email: 'oauth@example.invalid',
-        status: 'failed',
-        message: 'oauth_authorization_incomplete oauth_step=callback oauth_reason=callback_code_missing provider_status=502',
-      }],
-    })
-    await vi.advanceTimersByTimeAsync(1500)
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.oauthAuthorizationIncomplete')
-    expect(wrapper.text()).toContain('oauth_step=callback oauth_reason=callback_code_missing provider_status=502')
-  })
-
   it('rejects a non-HTTPS email code URL before starting', async () => {
     startOpenAITwoFAImportMock.mockClear()
     const wrapper = mountModal()

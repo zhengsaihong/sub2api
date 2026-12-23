@@ -192,25 +192,9 @@ const statusMessageKeys: Record<string, string> = {
   human_verification_required: 'admin.accounts.twoFaImport.messages.humanVerificationRequired',
 }
 
-const statusMessagePrefixKeys: Array<[string, string]> = [
-  ['challenge_not_found', 'admin.accounts.twoFaImport.messages.challengeNotFound'],
-  ['oauth_authorization_incomplete', 'admin.accounts.twoFaImport.messages.oauthAuthorizationIncomplete'],
-  ['oauth_login_required', 'admin.accounts.twoFaImport.messages.oauthLoginRequired'],
-]
-
 function statusMessage(message: string) {
-  const normalized = message.trim().toLowerCase()
-  const exactKey = statusMessageKeys[normalized]
-  if (exactKey) return t(exactKey)
-  for (const [prefix, key] of statusMessagePrefixKeys) {
-    if (!normalized.startsWith(prefix)) continue
-    const rest = normalized.slice(prefix.length)
-    if (rest && !/^[\s:]/.test(rest)) continue
-    const details = rest.replace(/^[\s:]+/, '')
-    const translated = t(key)
-    return details ? `${translated} (${details})` : translated
-  }
-  return message
+  const key = statusMessageKeys[message.trim().toLowerCase()]
+  return key ? t(key) : message
 }
 
 async function run() {

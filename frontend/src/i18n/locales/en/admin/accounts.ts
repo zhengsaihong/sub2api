@@ -254,10 +254,7 @@ export default {
           emailCodeRejected: 'The email verification code was rejected. Confirm that the API returns the latest code for this login.',
           phoneVerificationRequired: 'This account requires phone verification. It cannot be completed automatically; finish phone verification in the official login page and retry.',
           unsupportedVerificationRequired: 'This account reached an additional verification type that is not supported automatically. Complete it in the official login page and retry.',
-          humanVerificationRequired: 'This account requires a human or security verification. Complete it in the official login page and retry.',
-          challengeNotFound: 'The verification challenge is no longer valid and Session Studio could not find this login session. Start the account login again.',
-          oauthAuthorizationIncomplete: 'The password and TOTP were accepted, but the remote Session Studio did not complete Codex OAuth authorization. Retry this account alone or import it manually.',
-          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.'
+          humanVerificationRequired: 'This account requires a human or security verification. Complete it in the official login page and retry.'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',

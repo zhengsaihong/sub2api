@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"strings"
@@ -314,11 +313,6 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 // directly from that URL and submitted through the resume action.
 func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
 	_ = loginProxyURL // Session Studio first-login uses the service-side egress.
-	requestJar, err := cookiejar.New(nil)
-	if err != nil {
-		return nil, errors.New("login_session_init_failed")
-	}
-	requestClientID := uuid.NewString()
 	baselineCode := ""
 	if entry.EmailCodeURL != "" {
 		baselineCode = s.baselineEmailCode(ctx, entry.EmailCodeURL)
@@ -329,7 +323,7 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 		"auth_mode":  "password_2fa",
 		"password":   entry.Password,
 		"mfa_secret": entry.MFASecret,
-	}, requestClientID, requestJar)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +356,7 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 			"action":       "resume",
 			"challenge_id": challenge.ID,
 			"email_code":   code,
-		}, requestClientID, requestJar)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -387,7 +381,7 @@ type twoFAReloginOutcome struct {
 	Challenge  *twoFAChallenge
 }
 
-func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any, clientID string, jar http.CookieJar) (*twoFAReloginOutcome, error) {
+func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any) (*twoFAReloginOutcome, error) {
 	parsedEndpoint, err := url.Parse(s.endpoint)
 	if err != nil || parsedEndpoint.Scheme != "https" || parsedEndpoint.Host == "" {
 		return nil, errors.New("login_service_unreachable")
@@ -407,14 +401,12 @@ func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, reques
 	req.Header.Set("Referer", origin+"/")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0")
 	req.Header.Set("X-Session-Studio-Relogin", "1")
-	req.Header.Set("X-Session-Studio-Client", clientID)
+	req.Header.Set("X-Session-Studio-Client", uuid.NewString())
 	if s.authToken != "" {
 		req.Header.Set("Authorization", "Bearer "+s.authToken)
 	}
 
-	requestClient := *s.client
-	requestClient.Jar = jar
-	resp, err := requestClient.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, errors.New("login_service_unreachable")
 	}
@@ -563,74 +555,20 @@ func twoFAEventErrorCode(payload map[string]any) string {
 	if payload == nil {
 		return ""
 	}
-	code := ""
 	if errMap, ok := payload["error"].(map[string]any); ok {
-		code = safeTwoFAErrorToken(twoFAStringValue(errMap["code"]))
-		if code == "" {
-			code = safeTwoFAErrorToken(twoFAStringValue(errMap["detail"]))
+		if code := safeTwoFAErrorToken(twoFAStringValue(errMap["code"])); code != "" {
+			return code
+		}
+		if code := safeTwoFAErrorToken(twoFAStringValue(errMap["detail"])); code != "" {
+			return code
 		}
 	}
-	if code == "" {
-		for _, key := range []string{"code", "detail", "error", "reason"} {
-			if code = safeTwoFAErrorToken(twoFAStringValue(payload[key])); code != "" {
-				break
-			}
+	for _, key := range []string{"code", "detail", "error", "reason"} {
+		if code := safeTwoFAErrorToken(twoFAStringValue(payload[key])); code != "" {
+			return code
 		}
 	}
-	if code == "" {
-		return ""
-	}
-	if diagnostics := twoFAEventErrorDiagnostics(payload); diagnostics != "" {
-		return code + " " + diagnostics
-	}
-	return code
-}
-
-// keepTwoFAEventErrorDiagnostics retains only bounded enum-like fields returned
-// by Session Studio. Free-form messages are deliberately dropped because they
-// may echo provider responses or account data.
-func twoFAEventErrorDiagnostics(payload map[string]any) string {
-	if payload == nil {
-		return ""
-	}
-	sources := []map[string]any{payload}
-	if errMap, ok := payload["error"].(map[string]any); ok {
-		sources = append(sources, errMap)
-	}
-	if diagnostics, ok := payload["diagnostics"].(map[string]any); ok {
-		sources = append(sources, diagnostics)
-	}
-	seen := make(map[string]bool)
-	parts := make([]string, 0, 4)
-	for _, source := range sources {
-		for _, field := range []string{"stage", "oauth_step", "oauth_reason"} {
-			if seen[field] {
-				continue
-			}
-			token := safeTwoFAErrorToken(twoFAStringValue(source[field]))
-			if token == "" {
-				continue
-			}
-			seen[field] = true
-			parts = append(parts, field+"="+token)
-		}
-		if seen["provider_status"] {
-			continue
-		}
-		if status, ok := twoFAProviderStatus(source["provider_status"]); ok {
-			seen["provider_status"] = true
-			parts = append(parts, "provider_status="+status)
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
-func twoFAProviderStatus(value any) (string, bool) {
-	status, ok := value.(float64)
-	if !ok || status < 100 || status > 599 || status != float64(int(status)) {
-		return "", false
-	}
-	return fmt.Sprintf("%d", int(status)), true
+	return ""
 }
 
 func twoFAStringValue(value any) string {
@@ -652,34 +590,16 @@ func safeTwoFAErrorToken(raw string) string {
 }
 
 func normalizeTwoFARejection(err error) error {
-	raw := strings.TrimSpace(strings.TrimPrefix(err.Error(), errTwoFALoginRejected.Error()))
-	raw = strings.TrimSpace(strings.TrimPrefix(raw, ":"))
-	fields := strings.Fields(raw)
-	if len(fields) == 0 {
-		return err
-	}
-	code := fields[0]
-	diagnostics := strings.TrimSpace(strings.TrimPrefix(raw, code))
+	code := strings.TrimSpace(strings.TrimPrefix(err.Error(), errTwoFALoginRejected.Error()))
+	code = strings.TrimSpace(strings.TrimPrefix(code, ":"))
 	if strings.Contains(code, "phone") {
 		return errors.New("phone_verification_required")
 	}
 	switch code {
-	case "challenge_not_found", "challenge_expired", "challenge_cancelled":
-		return errors.New("challenge_not_found")
 	case "email_code_invalid", "email_code_expired", "email_code_failed",
 		"email_otp_incorrect", "email_otp_expired", "email_otp_verification_failed",
 		"wrong_email_otp_code":
 		return errors.New("email_code_rejected")
-	case "oauth_authorization_incomplete":
-		if diagnostics != "" {
-			return errors.New(code + " " + diagnostics)
-		}
-		return errors.New(code)
-	case "oauth_login_required":
-		if diagnostics != "" {
-			return errors.New(code + " " + diagnostics)
-		}
-		return errors.New(code)
 	case "security_challenge", "security_challenge_required",
 		"human_verification", "human_verification_required":
 		return errors.New("human_verification_required")
