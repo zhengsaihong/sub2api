@@ -57,3 +57,33 @@ func TestMeterExpiredWindow(t *testing.T) {
 	require.Nil(t, meterQuota(extra, "5h", 300, time.Date(2025, 1, 1, 1, 0, 0, 0, time.UTC)).Remaining)
 	require.Nil(t, meterQuota(extra, "7d", 10080, time.Now()).Remaining)
 }
+
+func TestBuildMeterPoolUsesRefreshedUsage(t *testing.T) {
+	now := time.Now().UTC()
+	account := Account{ID: 3, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true,
+		Extra: map[string]any{"codex_5h_used_percent": 80, "codex_5h_reset_at": now.Add(-time.Hour).Format(time.RFC3339)}}
+	updated := now.Add(-time.Second)
+	pool := buildMeterPool([]Account{account}, map[int64]*UsageInfo{
+		3: {UpdatedAt: &updated,
+			FiveHour: &UsageProgress{Utilization: 25, ResetsAt: meterTestTime(now.Add(time.Hour))},
+			SevenDay: &UsageProgress{Utilization: 10, ResetsAt: meterTestTime(now.Add(24 * time.Hour))}},
+	}, nil, now)
+	require.Equal(t, 75.0, *pool.Accounts[0].FiveHour.Remaining)
+	require.Equal(t, 90.0, *pool.Accounts[0].Weekly.Remaining)
+	require.NotEmpty(t, pool.Accounts[0].SyncAttemptAt)
+	require.Empty(t, pool.Accounts[0].SyncError)
+}
+
+func TestBuildMeterPoolReportsSyncErrorWithoutOldQuota(t *testing.T) {
+	now := time.Now().UTC()
+	account := Account{ID: 3, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true}
+	pool := buildMeterPool([]Account{account}, map[int64]*UsageInfo{
+		3: {ErrorCode: "quota_refresh_failed"},
+	}, nil, now)
+	require.Nil(t, pool.Accounts[0].FiveHour.Remaining)
+	require.Equal(t, "upstream_unavailable", pool.Accounts[0].SyncError)
+}
+
+func meterTestTime(value time.Time) *time.Time {
+	return &value
+}

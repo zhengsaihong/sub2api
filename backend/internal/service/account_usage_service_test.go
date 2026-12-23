@@ -48,6 +48,13 @@ func TestShouldRefreshOpenAICodexSnapshot(t *testing.T) {
 	if shouldRefreshOpenAICodexSnapshot(&Account{}, usage, now) {
 		t.Fatal("expected complete non-rate-limited usage to skip codex snapshot refresh")
 	}
+	expired := &UsageInfo{
+		FiveHour: &UsageProgress{Utilization: 20, ResetsAt: meterPtrTime(now.Add(-time.Minute))},
+		SevenDay: &UsageProgress{Utilization: 10, ResetsAt: meterPtrTime(now.Add(time.Hour))},
+	}
+	if !shouldRefreshOpenAICodexSnapshot(&Account{}, expired, now) {
+		t.Fatal("expected an expired quota window to require refresh")
+	}
 
 	if !shouldRefreshOpenAICodexSnapshot(&Account{}, &UsageInfo{FiveHour: nil, SevenDay: &UsageProgress{}}, now) {
 		t.Fatal("expected missing 5h snapshot to require refresh")
@@ -64,6 +71,10 @@ func TestShouldRefreshOpenAICodexSnapshot(t *testing.T) {
 	}, usage, now) {
 		t.Fatal("expected stale ws snapshot to trigger refresh")
 	}
+}
+
+func meterPtrTime(value time.Time) *time.Time {
+	return &value
 }
 
 // TestShouldRefreshOpenAICodexSnapshot_SparkShadowIgnoresWSv2 外审第9轮 P1:spark 影子用量走

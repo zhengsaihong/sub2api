@@ -29,4 +29,5 @@ func RegisterMeterRoutes(r *gin.Engine, gateway *handler.GatewayHandler, auth se
 		c.JSON(http.StatusOK, gin.H{"configured": true, "accountPoolConfigured": true, "quotaResetConfigured": false})
 	})
 	api.GET("/pool", middleware.NewRateLimiter(redisClient).Limit("meter-pool", 120, time.Minute), gin.HandlerFunc(auth), gateway.MeterPool)
+	api.GET("/pool/refresh", middleware.NewRateLimiter(redisClient).Limit("meter-pool-refresh", 12, time.Minute), gin.HandlerFunc(auth), gateway.RefreshMeterPool)
 }

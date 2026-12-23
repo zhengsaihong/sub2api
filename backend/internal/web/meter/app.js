@@ -172,7 +172,7 @@ async function refreshAllPools(automatic = false, entries = workspace.entries) {
   try {
     await runPoolQueue(entries, async (entry) => {
       if (workspace.get(entry.id) !== entry || entry.busy) return;
-      await queryPool(entry.key, { automatic: true, background: true });
+      await queryPool(entry.key, { automatic: true, background: true, sync: !automatic });
     });
   } finally {
     state.refreshingAll = false;
@@ -883,7 +883,7 @@ function readConfig() {
   return state.configRequest;
 }
 
-async function queryPool(key, { automatic = false, background = false, entry: requestedEntry = null } = {}) {
+async function queryPool(key, { automatic = false, background = false, sync = false, entry: requestedEntry = null } = {}) {
   key = typeof key === 'string' ? key.trim() : '';
   if (!validPoolKey(key)) {
     $('#api-key').setAttribute('aria-invalid', 'true');
@@ -916,7 +916,7 @@ async function queryPool(key, { automatic = false, background = false, entry: re
   renderWorkspace();
   const timeout = setTimeout(() => controller.abort(), 16_000);
   try {
-    const response = await fetch(new URL('./api/pool', import.meta.url), {
+    const response = await fetch(new URL(sync ? './api/pool/refresh' : './api/pool', import.meta.url), {
       headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' }, redirect: 'error',
       credentials: 'omit', cache: 'no-store', signal: controller.signal,
     });
@@ -1008,7 +1008,7 @@ function showEmptyQuery({ clearInput = true } = {}) {
 function refreshCurrent(automatic = false) {
   if (state.busy && !automatic) return;
   if (state.source === 'live' && state.activeKey && $('#api-key').value.trim() === state.activeKey) {
-    queryPool(state.activeKey, { automatic, entry: workspace.active });
+    queryPool(state.activeKey, { automatic, sync: !automatic, entry: workspace.active });
   } else if (!automatic) {
     $('#api-key').focus();
     notify('请输入 API 密钥并点击查询');

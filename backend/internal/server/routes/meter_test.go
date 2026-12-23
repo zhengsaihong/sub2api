@@ -33,5 +33,6 @@ func TestMeterRoutes(t *testing.T) {
 	get("/meter/api/config", 200)
 	get("/meter/api/pool?api-key=example", 400)
 	get("/meter/api/pool", 401)
+	get("/meter/api/pool/refresh", 401)
 	get("/meter/server.mjs", 404)
 }

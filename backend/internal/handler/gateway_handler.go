@@ -47,6 +47,7 @@ type GatewayHandler struct {
 	userService               *service.UserService
 	billingCacheService       *service.BillingCacheService
 	usageService              *service.UsageService
+	accountUsageService       *service.AccountUsageService
 	apiKeyService             *service.APIKeyService
 	usageRecordWorkerPool     *service.UsageRecordWorkerPool
 	errorPassthroughService   *service.ErrorPassthroughService
@@ -63,6 +64,12 @@ type GatewayHandler struct {
 	// openAIHandler 供账号池委派 OpenAI 网关链时复用其 cyber 会话封禁与事后记录
 	// （cyber_policy 只在该链标记，见 composite_pool_attempt_policy.go）。
 	openAIHandler *OpenAIGatewayHandler
+}
+
+// SetAccountUsageService wires the account quota probe used by Meter's manual
+// refresh endpoint without changing the long-standing gateway constructor.
+func (h *GatewayHandler) SetAccountUsageService(usageService *service.AccountUsageService) {
+	h.accountUsageService = usageService
 }
 
 // NewGatewayHandler creates a new GatewayHandler
