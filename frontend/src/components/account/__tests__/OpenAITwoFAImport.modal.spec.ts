@@ -290,6 +290,21 @@ describe('OpenAI 2FA per-account import', () => {
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.failed')
   })
 
+  it('clears an expired server job instead of leaving it stuck in progress', async () => {
+    getOpenAITwoFAImportStatusMock.mockRejectedValueOnce({ response: { status: 404 } })
+    const wrapper = mountModal()
+    await openTwoFA(wrapper)
+    await wrapper.get('#two-fa-credentials').setValue(
+      'expired@example.invalid----expired-password----EXPIREDSECRET'
+    )
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.loginJobExpired')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.failed')
+    expect(wrapper.find('[data-testid="two-fa-retry"]').exists()).toBe(true)
+  })
+
   it('shows safe diagnostics when remote OAuth authorization is incomplete', async () => {
     getOpenAITwoFAImportStatusMock.mockResolvedValueOnce(job({
       status: 'failed',

@@ -488,7 +488,8 @@ export default {
           oauthLoginRequired: '密码 / TOTP 已验证，但远端 Session Studio 在 Codex OAuth 授权时仍被要求重新登录；可单独重试或改用手动导入。',
           loginTimeout: '首次登录服务超过 60 秒没有返回结果，已停止等待。请检查 Session Studio 是否正常后单独重试。',
           loginServiceUnreachable: '服务器无法连接首次登录服务，请检查“凭证运营”里的重登服务地址和服务器出口。',
-          loginReadError: '首次登录服务返回了无法解析的响应，请重试并检查 Session Studio 日志。'
+          loginReadError: '首次登录服务返回了无法解析的响应，请重试并检查 Session Studio 日志。',
+          loginJobExpired: '登录任务已失效（服务器可能已重启或任务已过期），请重试该账号。'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',

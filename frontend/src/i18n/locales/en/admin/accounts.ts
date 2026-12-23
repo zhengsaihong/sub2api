@@ -259,7 +259,8 @@ export default {
           oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.',
           loginTimeout: 'The initial login service returned no result for 60 seconds, so waiting was stopped. Check Session Studio and retry this account.',
           loginServiceUnreachable: 'The server could not reach the initial login service. Check the relogin endpoint in Credential Operations and the server egress.',
-          loginReadError: 'The initial login service returned an unreadable response. Retry and check the Session Studio logs.'
+          loginReadError: 'The initial login service returned an unreadable response. Retry and check the Session Studio logs.',
+          loginJobExpired: 'The login job is no longer available, probably because the server restarted or the job expired. Retry this account.'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',
