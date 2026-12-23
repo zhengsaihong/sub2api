@@ -198,7 +198,9 @@ func (s *OpenAITwoFAImportService) runJob(ctx context.Context, state *openAITwoF
 		}
 	}()
 
-	credential, err := s.login(ctx, entry)
+	credential, err := s.loginWithProgress(ctx, entry, func(progress twoFAProgress) {
+		s.setJobProgress(state, progress)
+	})
 	if err != nil {
 		s.finishJob(state, OpenAITwoFAJobFailed, "logging_in", sanitizeTwoFALoginError(err), "", 0)
 		return
@@ -242,6 +244,8 @@ func (s *OpenAITwoFAImportService) finishJob(state *openAITwoFAJobState, status,
 	state.job.Message = message
 	state.job.Action = action
 	state.job.AccountID = accountID
+	state.job.QueuePosition = 0
+	state.job.WaitingSeconds = 0
 }
 
 // login performs the HTTP exchange with Session Studio using its relogin
@@ -249,6 +253,10 @@ func (s *OpenAITwoFAImportService) finishJob(state *openAITwoFAJobState, status,
 // when a fourth credential field is present, the verification code is fetched
 // directly from that URL and submitted through the resume action.
 func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry) (map[string]any, error) {
+	return s.loginWithProgress(ctx, entry, nil)
+}
+
+func (s *OpenAITwoFAImportService) loginWithProgress(ctx context.Context, entry OpenAITwoFAEntry, onProgress func(twoFAProgress)) (map[string]any, error) {
 	cfg, err := s.GetConfig(ctx)
 	if err != nil {
 		return nil, errors.New("login_service_config_unavailable")
@@ -268,7 +276,7 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 		"auth_mode":  "password_2fa",
 		"password":   entry.Password,
 		"mfa_secret": entry.MFASecret,
-	}, cfg, requestHeaders, requestJar)
+	}, cfg, requestHeaders, requestJar, onProgress)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +309,7 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 			"action":       "resume",
 			"challenge_id": challenge.ID,
 			"email_code":   code,
-		}, cfg, requestHeaders, requestJar)
+		}, cfg, requestHeaders, requestJar, onProgress)
 		if err != nil {
 			return nil, err
 		}
@@ -330,12 +338,18 @@ type twoFAChallenge struct {
 	Reason string
 }
 
+type twoFAProgress struct {
+	Status         string
+	Position       int
+	WaitingSeconds int
+}
+
 type twoFAReloginOutcome struct {
 	Credential map[string]any
 	Challenge  *twoFAChallenge
 }
 
-func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any, cfg OpenAIReloginConfig, headers map[string]string, jar http.CookieJar) (*twoFAReloginOutcome, error) {
+func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, requestBody map[string]any, cfg OpenAIReloginConfig, headers map[string]string, jar http.CookieJar, onProgress func(twoFAProgress)) (*twoFAReloginOutcome, error) {
 	parsedEndpoint, err := url.Parse(cfg.ReloginEndpoint)
 	if err != nil || parsedEndpoint.Scheme != "https" || parsedEndpoint.Host == "" {
 		return nil, errors.New("login_service_unreachable")
@@ -350,7 +364,7 @@ func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, reques
 		return nil, errors.New("build_request_failed")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/x-ndjson, application/json")
+	req.Header.Set("Accept", "application/x-ndjson")
 	req.Header.Set("Origin", origin)
 	req.Header.Set("Referer", origin+"/")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0")
@@ -370,7 +384,7 @@ func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, reques
 		return nil, fmt.Errorf("login_service_error_%d", resp.StatusCode)
 	}
 
-	return s.readTwoFALoginResponse(ctx, resp.Body)
+	return s.readTwoFALoginResponse(ctx, resp.Body, onProgress)
 }
 
 var errTwoFALoginRejected = errors.New("login_rejected")
@@ -395,7 +409,7 @@ func (r *twoFAReadingLimiter) Read(buffer []byte) (int, error) {
 // It returns as soon as a terminal result object is complete instead of waiting
 // for the server to close the connection. If no complete event arrives within
 // the idle window, the job fails visibly instead of remaining "logging in".
-func (s *OpenAITwoFAImportService) readTwoFALoginResponse(ctx context.Context, body io.ReadCloser) (*twoFAReloginOutcome, error) {
+func (s *OpenAITwoFAImportService) readTwoFALoginResponse(ctx context.Context, body io.ReadCloser, onProgress func(twoFAProgress)) (*twoFAReloginOutcome, error) {
 	limiter := &twoFAReadingLimiter{reader: io.LimitReader(body, twoFAMaxResponseBytes+1)}
 	decoder := json.NewDecoder(limiter)
 	idleTimeout := s.loginResponseTimeout
@@ -455,7 +469,50 @@ func (s *OpenAITwoFAImportService) readTwoFALoginResponse(ctx context.Context, b
 		if outcome != nil {
 			return outcome, nil
 		}
+		if progress, ok := parseTwoFAProgressEvent(decoded.event); ok && onProgress != nil {
+			onProgress(progress)
+		}
 	}
+}
+
+func parseTwoFAProgressEvent(event map[string]any) (twoFAProgress, bool) {
+	if twoFAStringValue(event["type"]) != "progress" {
+		return twoFAProgress{}, false
+	}
+	return twoFAProgress{
+		Status:         twoFAStringValue(event["status"]),
+		Position:       twoFAIntValue(event["position"]),
+		WaitingSeconds: twoFAIntValue(event["waiting_seconds"]),
+	}, true
+}
+
+func twoFAIntValue(value any) int {
+	switch typed := value.(type) {
+	case float64:
+		return int(typed)
+	case json.Number:
+		parsed, _ := typed.Int64()
+		return int(parsed)
+	default:
+		return 0
+	}
+}
+
+func (s *OpenAITwoFAImportService) setJobProgress(state *openAITwoFAJobState, progress twoFAProgress) {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.job.Status != OpenAITwoFAJobRunning {
+		return
+	}
+	if strings.EqualFold(progress.Status, "queued") {
+		state.job.Stage = "queued"
+		state.job.QueuePosition = progress.Position
+		state.job.WaitingSeconds = progress.WaitingSeconds
+		return
+	}
+	state.job.Stage = "logging_in"
+	state.job.QueuePosition = 0
+	state.job.WaitingSeconds = 0
 }
 
 // parseTwoFALoginEvent decodes one JSON event for tests and non-streaming

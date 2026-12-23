@@ -305,6 +305,35 @@ describe('OpenAI 2FA per-account import', () => {
     expect(wrapper.find('[data-testid="two-fa-retry"]').exists()).toBe(true)
   })
 
+  it('shows the Session Studio queue position instead of an unexplained spinner', async () => {
+    let polls = 0
+    getOpenAITwoFAImportStatusMock.mockImplementation(async () => {
+      polls += 1
+      return polls === 1
+        ? job({
+            status: 'running',
+            stage: 'queued',
+            action: '',
+            queue_position: 32,
+            waiting_seconds: 17
+          })
+        : job({ status: 'succeeded', action: 'created', account_id: 42 })
+    })
+    const wrapper = mountModal()
+    await openTwoFA(wrapper)
+    await wrapper.get('#two-fa-credentials').setValue(
+      'queued@example.invalid----queued-password----QUEUEDSECRET'
+    )
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.queued')
+
+    await vi.advanceTimersByTimeAsync(1500)
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.done')
+  })
+
   it('shows safe diagnostics when remote OAuth authorization is incomplete', async () => {
     getOpenAITwoFAImportStatusMock.mockResolvedValueOnce(job({
       status: 'failed',

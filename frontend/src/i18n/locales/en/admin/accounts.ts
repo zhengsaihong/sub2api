@@ -239,6 +239,7 @@ export default {
         startFailed: 'Failed to start batch import',
         states: {
           waiting: 'Waiting',
+          queued: 'Queued (position {position})',
           logging_in: 'Logging in',
           importing: 'Importing and enrolling in Credential Operations…',
           done: 'Imported and enrolled in Credential Operations',

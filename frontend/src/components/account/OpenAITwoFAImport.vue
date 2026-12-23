@@ -47,7 +47,7 @@
           </small>
         </div>
         <span class="shrink-0" :class="statusClass(row.status)">
-          {{ t(`admin.accounts.twoFaImport.states.${row.status}`) }}
+          {{ statusLabel(row) }}
         </span>
       </li>
     </ul>
@@ -98,11 +98,13 @@ import {
   type OpenAIReloginCredentials
 } from '@/api/admin/openaiRelogin'
 
-type RowStatus = 'waiting' | 'logging_in' | 'importing' | 'done' | 'skipped' | 'failed' | 'import_failed'
+type RowStatus = 'waiting' | 'queued' | 'logging_in' | 'importing' | 'done' | 'skipped' | 'failed' | 'import_failed'
 type Row = {
   entry: OpenAIReloginCredentials
   status: RowStatus
   message?: string
+  queuePosition?: number
+  waitingSeconds?: number
   accountId?: number
   jobId?: string
   cleanup?: Promise<void>
@@ -155,7 +157,7 @@ watch(raw, () => { error.value = '' })
 function statusClass(status: RowStatus) {
   return {
     'text-gray-400 dark:text-gray-500': status === 'waiting',
-    'text-blue-600 dark:text-blue-400': status === 'logging_in' || status === 'importing',
+    'text-blue-600 dark:text-blue-400': status === 'queued' || status === 'logging_in' || status === 'importing',
     'text-green-600 dark:text-green-400': status === 'done',
     'text-amber-600 dark:text-amber-400': status === 'skipped',
     'text-red-600 dark:text-red-400': status === 'failed' || status === 'import_failed'
@@ -198,6 +200,13 @@ function statusMessage(message: string) {
   return message
 }
 
+function statusLabel(row: Row) {
+  if (row.status === 'queued') {
+    return t('admin.accounts.twoFaImport.states.queued', { position: row.queuePosition || '?' })
+  }
+  return t(`admin.accounts.twoFaImport.states.${row.status}`)
+}
+
 function pollDelay(signal: AbortSignal) {
   return new Promise<void>(resolve => {
     const finish = () => {
@@ -218,10 +227,14 @@ function requestStatus(cause: unknown) {
 
 function applyJob(row: Row, job: OpenAITwoFAImportJob) {
   if (job.status === 'running') {
-    row.status = job.stage === 'importing' ? 'importing' : 'logging_in'
+    row.status = job.stage === 'importing' ? 'importing' : job.stage === 'queued' ? 'queued' : 'logging_in'
+    row.queuePosition = job.queue_position
+    row.waitingSeconds = job.waiting_seconds
     row.message = undefined
     return
   }
+  row.queuePosition = undefined
+  row.waitingSeconds = undefined
   row.accountId = job.account_id
   if (job.status === 'succeeded') {
     row.status = job.action === 'skipped' ? 'skipped' : 'done'
@@ -302,6 +315,8 @@ async function runRow(row: Row, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted()
     if (!row.jobId) {
       row.status = 'logging_in'
+      row.queuePosition = undefined
+      row.waitingSeconds = undefined
       row.message = undefined
       // Do not abort the short POST: an already accepted job ID must stay owned.
       const started = await startOpenAITwoFAImport({

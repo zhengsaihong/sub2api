@@ -45,9 +45,11 @@ export interface OpenAITwoFAImportJob {
   id: string
   email: string
   status: 'running' | 'succeeded' | 'failed'
-  stage?: 'logging_in' | 'importing'
+  stage?: 'queued' | 'logging_in' | 'importing'
   message?: string
   action?: 'created' | 'updated' | 'skipped'
+  queue_position?: number
+  waiting_seconds?: number
   account_id?: number
   created_at: string
 }
