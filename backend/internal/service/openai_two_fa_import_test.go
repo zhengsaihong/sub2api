@@ -36,6 +36,43 @@ func TestParseOpenAITwoFALinesValid(t *testing.T) {
 	}
 }
 
+func TestParseOpenAITwoFALinesAutoDetectsModes(t *testing.T) {
+	jsonContent := `[
+		{"email":"password@example.invalid","password":"pw","totp_secret":"JBSWY3DPEHPK3PXP"},
+		{"email":"mailbox@example.invalid","inbox_url":"https://mail.example.invalid/getcode?id=mailbox"}
+	]`
+	entries, err := ParseOpenAITwoFALines(jsonContent)
+	if err != nil {
+		t.Fatalf("parse JSON: %v", err)
+	}
+	if len(entries) != 2 ||
+		entries[0].AuthMode != OpenAITwoFAAuthModePassword2FA ||
+		entries[1].AuthMode != OpenAITwoFAAuthModeEmailOTP {
+		t.Fatalf("JSON auto-detection unexpected: %+v", entries)
+	}
+
+	lineEntries, err := ParseOpenAITwoFALines(
+		"line@example.invalid----https://mail.example.invalid/getcode?id=line",
+	)
+	if err != nil {
+		t.Fatalf("parse email-only line: %v", err)
+	}
+	if len(lineEntries) != 1 || lineEntries[0].AuthMode != OpenAITwoFAAuthModeEmailOTP {
+		t.Fatalf("line auto-detection unexpected: %+v", lineEntries)
+	}
+
+	jsonl := `{"email":"first@example.invalid","password":"pw","mfa_secret":"JBSWY3DPEHPK3PXP"}` + "\n" +
+		`{"email":"second@example.invalid","credentials":{"password":"pw","totp_secret":"JBSWY3DPEHPK3PXP"}}`
+	jsonlEntries, err := ParseOpenAITwoFALines(jsonl)
+	if err != nil {
+		t.Fatalf("parse JSONL: %v", err)
+	}
+	if len(jsonlEntries) != 2 || jsonlEntries[0].AuthMode != OpenAITwoFAAuthModePassword2FA ||
+		jsonlEntries[1].AuthMode != OpenAITwoFAAuthModePassword2FA {
+		t.Fatalf("JSONL auto-detection unexpected: %+v", jsonlEntries)
+	}
+}
+
 func TestParseOpenAITwoFALinesRejectsMalformedAndDuplicates(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -331,6 +368,50 @@ func TestOpenAITwoFAImportBatchLifecycle(t *testing.T) {
 	}
 	if _, ok := svc.Get(batch.ID); !ok {
 		t.Fatal("batch should still be cached before TTL expiry")
+	}
+}
+
+func TestOpenAITwoFAImportLoginUsesAutoDetectedEmailMode(t *testing.T) {
+	email := "email-mode@example.invalid"
+	otpServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "code": "246810"})
+	}))
+	t.Cleanup(otpServer.Close)
+
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode login request: %v", err)
+			return
+		}
+		if body["auth_mode"] != OpenAITwoFAAuthModeEmailOTP {
+			t.Errorf("auth_mode = %v, want email_otp", body["auth_mode"])
+		}
+		if body["inbox_url"] != otpServer.URL+"/getcode?id=email-mode" {
+			t.Errorf("inbox_url = %v", body["inbox_url"])
+		}
+		idToken := twoFATestIDToken(email, []string{openai.ClientID}, time.Now().Add(time.Hour))
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"type": "result",
+			"payload": map[string]any{
+				"credential": map[string]any{
+					"access_token": "at", "refresh_token": "rt", "id_token": idToken,
+				},
+			},
+		})
+	}))
+	svc.emailCodeClient = otpServer.Client()
+
+	credential, err := svc.login(context.Background(), OpenAITwoFAEntry{
+		Email:        email,
+		EmailCodeURL: otpServer.URL + "/getcode?id=email-mode",
+		AuthMode:     OpenAITwoFAAuthModeEmailOTP,
+	}, "")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if credential["access_token"] != "at" {
+		t.Fatalf("unexpected credential: %+v", credential)
 	}
 }
 

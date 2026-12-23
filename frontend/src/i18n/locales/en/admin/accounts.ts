@@ -227,17 +227,21 @@ export default {
         twoFaLoginDesc: 'Batch login with email + password + TOTP, with an optional email code API'
       },
       twoFaImport: {
-        title: 'Account credentials (email----password----TOTP secret[----email code API URL], one per line)',
+        title: 'Account credentials (auto-detected, text lines or JSON/JSONL)',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
-        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported); optionally add an HTTPS email code API URL as the fourth field. It is queried only when the login requests an email verification code. Up to 100 entries and 3 concurrent logins. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
+        hint: 'Each record is auto-detected: email----password----TOTP uses password + 2FA; email----email code URL uses email OTP; JSON/JSONL fields email, password, totp_secret and inbox_url are also supported. Password + TOTP records may keep an HTTPS email code URL in the fourth field as an email-challenge fallback. Up to 100 entries and 3 concurrent logins. Imported credentials are encrypted in Credential Operations with inspection and automatic re-login enabled.',
         start: 'Login and Import',
         retry: 'Continue Incomplete Records',
         stop: 'Stop Watching',
         resume: 'Resume Progress',
         importAnother: 'Import Another Batch',
-        invalidBatch: 'Invalid input: each line must be email----password----TOTP secret, with an optional HTTPS email code API URL as the fourth field',
+        invalidBatch: 'Invalid input: check the account email, password, TOTP secret, email code URL or JSON fields',
         startFailed: 'Failed to start batch import',
         endpointNotConfigured: 'The 2FA login endpoint is not configured on the server. Set OPENAI_TWO_FA_LOGIN_ENDPOINT and restart.',
+        modes: {
+          password_2fa: 'Password + MFA / 2FA',
+          email_otp: 'Email verification code'
+        },
         states: {
           waiting: 'Waiting',
           logging_in: 'Logging in',

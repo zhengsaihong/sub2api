@@ -313,17 +313,26 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 // directly from that URL and submitted through the resume action.
 func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
 	_ = loginProxyURL // Session Studio first-login uses the service-side egress.
+	entry, err := NormalizeOpenAITwoFAEntry(entry)
+	if err != nil {
+		return nil, err
+	}
 	baselineCode := ""
 	if entry.EmailCodeURL != "" {
 		baselineCode = s.baselineEmailCode(ctx, entry.EmailCodeURL)
 	}
-	outcome, err := s.requestTwoFALogin(ctx, map[string]any{
-		"action":     "start",
-		"email":      entry.Email,
-		"auth_mode":  "password_2fa",
-		"password":   entry.Password,
-		"mfa_secret": entry.MFASecret,
-	})
+	startBody := map[string]any{
+		"action":    "start",
+		"email":     entry.Email,
+		"auth_mode": entry.AuthMode,
+	}
+	if entry.AuthMode == OpenAITwoFAAuthModePassword2FA {
+		startBody["password"] = entry.Password
+		startBody["mfa_secret"] = entry.MFASecret
+	} else {
+		startBody["inbox_url"] = entry.EmailCodeURL
+	}
+	outcome, err := s.requestTwoFALogin(ctx, startBody)
 	if err != nil {
 		return nil, err
 	}
