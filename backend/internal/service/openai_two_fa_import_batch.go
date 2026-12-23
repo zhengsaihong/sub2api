@@ -14,8 +14,6 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -42,7 +40,6 @@ type OpenAITwoFAImportService struct {
 	authToken                string // optional bearer token for OPENAI_TWO_FA_LOGIN_TOKEN
 	client                   *http.Client
 	emailCodeClient          *http.Client
-	localRuntimeDir          string
 	emailCodeBaselineTimeout time.Duration
 	emailCodeRequestTimeout  time.Duration
 	emailCodePollInterval    time.Duration
@@ -74,26 +71,15 @@ type openAITwoFATaskInternal struct {
 	AccountID int64
 }
 
-// NewOpenAITwoFAImportService selects one deterministic login engine:
-// explicit OPENAI_TWO_FA_LOGIN_ENDPOINT wins, otherwise the bundled local
-// runtime is used, otherwise the legacy Session Studio endpoint is retained
-// for non-container development.
+// NewOpenAITwoFAImportService reads the endpoint from the environment.
 func NewOpenAITwoFAImportService() *OpenAITwoFAImportService {
-	runtimeDir := strings.TrimSpace(os.Getenv("SUB2API_REAUTH_RUNTIME_ROOT"))
 	endpoint := strings.TrimSpace(os.Getenv("OPENAI_TWO_FA_LOGIN_ENDPOINT"))
-	if endpoint == "" && runtimeDir == "" {
+	if endpoint == "" {
 		endpoint = defaultOpenAITwoFALoginEndpoint
 	}
 	if endpoint != "" {
 		if u, err := url.Parse(endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 			endpoint = ""
-		}
-	}
-	if endpoint != "" {
-		runtimeDir = ""
-	} else if runtimeDir != "" {
-		if absolute, err := filepath.Abs(runtimeDir); err == nil {
-			runtimeDir = absolute
 		}
 	}
 	authToken := strings.TrimSpace(os.Getenv("OPENAI_TWO_FA_LOGIN_TOKEN"))
@@ -102,7 +88,6 @@ func NewOpenAITwoFAImportService() *OpenAITwoFAImportService {
 		authToken:                authToken,
 		client:                   &http.Client{Timeout: twoFALoginRequestTimeout},
 		emailCodeClient:          newTwoFAEmailCodeClient(),
-		localRuntimeDir:          runtimeDir,
 		emailCodeBaselineTimeout: twoFAEmailCodeBaselineTimeout,
 		emailCodeRequestTimeout:  twoFAEmailCodeRequestTimeout,
 		emailCodePollInterval:    twoFAEmailCodePollInterval,
@@ -127,19 +112,17 @@ func newTwoFAEmailCodeClient() *http.Client {
 
 // EndpointConfigured reports whether a login endpoint is available.
 func (s *OpenAITwoFAImportService) EndpointConfigured() bool {
-	return s.localRuntimeDir != "" || s.endpoint != ""
+	return s.endpoint != ""
 }
 
 // Start validates entries, registers a batch and launches background login workers.
 // The returned snapshot reflects the initial state; poll with Get.
 func (s *OpenAITwoFAImportService) Start(entries []OpenAITwoFAEntry, loginProxyURL string, importer OpenAITwoFAImporter) (*OpenAITwoFABatchSnapshot, error) {
-	if !s.EndpointConfigured() {
+	if s.endpoint == "" {
 		return nil, errors.New("login endpoint not configured")
 	}
-	if s.localRuntimeDir == "" {
-		if u, err := url.Parse(s.endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-			return nil, errors.New("login endpoint must be an http or https URL")
-		}
+	if u, err := url.Parse(s.endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, errors.New("login endpoint must be an http or https URL")
 	}
 	if importer == nil {
 		return nil, errors.New("importer required")
@@ -330,9 +313,6 @@ func (s *OpenAITwoFAImportService) processEntry(ctx context.Context, state *open
 // when a fourth credential field is present, the verification code is fetched
 // directly from that URL and submitted through the resume action.
 func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
-	if s.localRuntimeDir != "" {
-		return s.loginWithLocalRuntime(ctx, entry, loginProxyURL)
-	}
 	_ = loginProxyURL // Session Studio first-login uses the service-side egress.
 	requestJar, err := cookiejar.New(nil)
 	if err != nil {
@@ -394,92 +374,6 @@ func (s *OpenAITwoFAImportService) login(ctx context.Context, entry OpenAITwoFAE
 		return nil, err
 	}
 	return outcome.Credential, nil
-}
-
-type localTwoFALoginRequest struct {
-	Email      string `json:"email"`
-	Password   string `json:"password"`
-	TOTPSecret string `json:"totp_secret"`
-	ProxyURL   string `json:"proxy_url,omitempty"`
-}
-
-type localTwoFALoginResponse struct {
-	Status     string         `json:"status"`
-	ErrorCode  string         `json:"error_code"`
-	Credential map[string]any `json:"credential"`
-}
-
-func (s *OpenAITwoFAImportService) loginWithLocalRuntime(ctx context.Context, entry OpenAITwoFAEntry, loginProxyURL string) (map[string]any, error) {
-	runtimePython := filepath.Join(s.localRuntimeDir, "python")
-	runtimeWorker := filepath.Join(s.localRuntimeDir, "worker.py")
-	runtimeNode := filepath.Join(s.localRuntimeDir, "node")
-	runtimeToSub2 := filepath.Join(s.localRuntimeDir, "tosub2")
-	required := []string{
-		runtimePython,
-		runtimeWorker,
-		runtimeNode,
-		filepath.Join(runtimeToSub2, "src", "protocol-login.mjs"),
-		filepath.Join(runtimeToSub2, "src", "tls-transport.mjs"),
-	}
-	for _, path := range required {
-		info, err := os.Stat(path)
-		if err != nil || info.IsDir() {
-			return nil, errors.New("local_login_runtime_unavailable")
-		}
-	}
-	requestBody, err := json.Marshal(localTwoFALoginRequest{
-		Email:      entry.Email,
-		Password:   entry.Password,
-		TOTPSecret: entry.MFASecret,
-		ProxyURL:   strings.TrimSpace(loginProxyURL),
-	})
-	if err != nil {
-		return nil, errors.New("local_login_invalid_request")
-	}
-	runCtx, cancel := context.WithTimeout(ctx, twoFALoginRequestTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(runCtx, runtimePython, runtimeWorker, "--isolated-login")
-	cmd.Dir = s.localRuntimeDir
-	cmd.Env = []string{
-		"PATH=/usr/local/bin:/usr/bin:/bin",
-		"LANG=C.UTF-8",
-		"PYTHONUNBUFFERED=1",
-		"PYTHONDONTWRITEBYTECODE=1",
-		"TOSUB2_ROOT=" + runtimeToSub2,
-		"TOSUB2_PYTHON=" + runtimePython,
-		"NODE_EXECUTABLE=" + runtimeNode,
-	}
-	cmd.Stdin = bytes.NewReader(requestBody)
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = io.Discard
-	runErr := cmd.Run()
-	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		return nil, errors.New("local_login_timeout")
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	var response localTwoFALoginResponse
-	if stdout.Len() > 0 && stdout.Len() <= twoFAMaxResponseBytes && json.Unmarshal(stdout.Bytes(), &response) == nil {
-		if response.Status == "succeeded" {
-			credential := sanitizeTwoFACredential(response.Credential)
-			if credential == nil {
-				return nil, errors.New("local_login_credentials_incomplete")
-			}
-			if err := validateTwoFALoginCredential(entry.Email, credential); err != nil {
-				return nil, err
-			}
-			return credential, nil
-		}
-		if code := safeTwoFAErrorToken(response.ErrorCode); strings.HasPrefix(code, "local_login_") {
-			return nil, errors.New(code)
-		}
-	}
-	if runErr != nil {
-		return nil, errors.New("local_login_failed")
-	}
-	return nil, errors.New("local_login_no_result")
 }
 
 type twoFAChallenge struct {
