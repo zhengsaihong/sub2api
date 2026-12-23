@@ -343,6 +343,60 @@ func TestOpenAITwoFAImportJobLifecycle(t *testing.T) {
 	}
 }
 
+func TestOpenAITwoFAImportCompletesJSONWithoutWaitingForEOF(t *testing.T) {
+	email := "stream@example.invalid"
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		idToken := twoFATestIDToken(email, []string{openai.ClientID}, time.Now().Add(time.Hour))
+		body, _ := json.Marshal(map[string]any{
+			"type": "result",
+			"payload": map[string]any{
+				"credential": map[string]any{
+					"access_token": "at", "refresh_token": "rt", "id_token": idToken,
+				},
+			},
+		})
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	svc.loginResponseTimeout = 2 * time.Second
+	started := time.Now()
+	credential, err := svc.login(context.Background(), OpenAITwoFAEntry{
+		Email: email, Password: "pw", MFASecret: "sec",
+	})
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if credential["access_token"] != "at" {
+		t.Fatalf("unexpected credential: %+v", credential)
+	}
+	if elapsed := time.Since(started); elapsed >= time.Second {
+		t.Fatalf("login waited for EOF for %s", elapsed)
+	}
+}
+
+func TestOpenAITwoFAImportReportsIdleResponseTimeout(t *testing.T) {
+	svc := newTwoFATestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write([]byte(`{"type":"progress","payload":{"stage":"password"}}`))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	svc.loginResponseTimeout = 50 * time.Millisecond
+	started := time.Now()
+	_, err := svc.login(context.Background(), OpenAITwoFAEntry{
+		Email: "timeout@example.invalid", Password: "pw", MFASecret: "sec",
+	})
+	if err == nil || err.Error() != "login_response_timeout" {
+		t.Fatalf("error = %v, want login_response_timeout", err)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("idle timeout took too long: %s", elapsed)
+	}
+}
+
 func TestOpenAITwoFAImportLoginFetchesNewEmailCodeAfterChallenge(t *testing.T) {
 	email := "email-code@example.invalid"
 	var mu sync.Mutex

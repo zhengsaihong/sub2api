@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -23,6 +22,7 @@ import (
 )
 
 const (
+	twoFAIdleResponseTimeout       = 60 * time.Second
 	twoFAEmailCodeBaselineTimeout  = 5 * time.Second
 	twoFAEmailCodeRequestTimeout   = 10 * time.Second
 	twoFAEmailCodePollInterval     = 2 * time.Second
@@ -47,6 +47,7 @@ type OpenAITwoFAImportService struct {
 	emailCodeRequestTimeout  time.Duration
 	emailCodePollInterval    time.Duration
 	emailCodeWaitTimeout     time.Duration
+	loginResponseTimeout     time.Duration
 
 	mu   sync.Mutex
 	jobs map[string]*openAITwoFAJobState
@@ -68,6 +69,7 @@ func NewOpenAITwoFAImportService(settings AccountTokenGuardV2Settings) *OpenAITw
 		emailCodeRequestTimeout:  twoFAEmailCodeRequestTimeout,
 		emailCodePollInterval:    twoFAEmailCodePollInterval,
 		emailCodeWaitTimeout:     twoFAEmailCodeWaitTimeout,
+		loginResponseTimeout:     twoFAIdleResponseTimeout,
 		jobs:                     make(map[string]*openAITwoFAJobState),
 	}
 }
@@ -368,53 +370,132 @@ func (s *OpenAITwoFAImportService) requestTwoFALogin(ctx context.Context, reques
 		return nil, fmt.Errorf("login_service_error_%d", resp.StatusCode)
 	}
 
-	reader := bufio.NewReader(io.LimitReader(resp.Body, twoFAMaxResponseBytes))
-	for {
-		line, err := reader.ReadBytes('\n')
-		if len(bytes.TrimSpace(line)) > 0 {
-			outcome, parseErr := parseTwoFALoginEvent(line)
-			if parseErr != nil {
-				if errors.Is(parseErr, errTwoFALoginRejected) {
-					return nil, normalizeTwoFARejection(parseErr)
-				}
-				return nil, errors.New("login_read_error")
-			}
-			if outcome != nil {
-				return outcome, nil
-			}
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return nil, errors.New("login_read_error")
-		}
-	}
-	return nil, errors.New("login_no_result")
+	return s.readTwoFALoginResponse(ctx, resp.Body)
 }
 
 var errTwoFALoginRejected = errors.New("login_rejected")
 
-// parseTwoFALoginEvent decodes one NDJSON line and returns either a sanitized
-// credential or an interactive verification challenge.
-func parseTwoFALoginEvent(line []byte) (*twoFAReloginOutcome, error) {
-	var event struct {
-		Type       string         `json:"type"`
-		Status     string         `json:"status"`
-		Payload    map[string]any `json:"payload"`
-		Credential map[string]any `json:"credential"`
+type twoFADecodeResult struct {
+	event map[string]any
+	err   error
+}
+
+type twoFAReadingLimiter struct {
+	reader io.Reader
+	read   int64
+}
+
+func (r *twoFAReadingLimiter) Read(buffer []byte) (int, error) {
+	n, err := r.reader.Read(buffer)
+	r.read += int64(n)
+	return n, err
+}
+
+// readTwoFALoginResponse incrementally decodes ordinary JSON and NDJSON alike.
+// It returns as soon as a terminal result object is complete instead of waiting
+// for the server to close the connection. If no complete event arrives within
+// the idle window, the job fails visibly instead of remaining "logging in".
+func (s *OpenAITwoFAImportService) readTwoFALoginResponse(ctx context.Context, body io.ReadCloser) (*twoFAReloginOutcome, error) {
+	limiter := &twoFAReadingLimiter{reader: io.LimitReader(body, twoFAMaxResponseBytes+1)}
+	decoder := json.NewDecoder(limiter)
+	idleTimeout := s.loginResponseTimeout
+	if idleTimeout <= 0 {
+		idleTimeout = twoFAIdleResponseTimeout
 	}
+	for {
+		resultCh := make(chan twoFADecodeResult, 1)
+		go func() {
+			var event map[string]any
+			err := decoder.Decode(&event)
+			resultCh <- twoFADecodeResult{event: event, err: err}
+		}()
+		timer := time.NewTimer(idleTimeout)
+		var decoded twoFADecodeResult
+		select {
+		case decoded = <-resultCh:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-ctx.Done():
+			_ = body.Close()
+			timer.Stop()
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return nil, errors.New("login_service_timeout")
+			}
+			return nil, errors.New("login_cancelled")
+		case <-timer.C:
+			_ = body.Close()
+			return nil, errors.New("login_response_timeout")
+		}
+		if limiter.read > twoFAMaxResponseBytes {
+			return nil, errors.New("login_response_too_large")
+		}
+		if decoded.err != nil {
+			if errors.Is(decoded.err, io.EOF) {
+				return nil, errors.New("login_no_result")
+			}
+			if ctx.Err() != nil {
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					return nil, errors.New("login_service_timeout")
+				}
+				return nil, errors.New("login_cancelled")
+			}
+			return nil, errors.New("login_read_error")
+		}
+		outcome, parseErr := parseTwoFALoginEventMap(decoded.event)
+		if parseErr != nil {
+			if errors.Is(parseErr, errTwoFALoginRejected) {
+				return nil, normalizeTwoFARejection(parseErr)
+			}
+			return nil, errors.New("login_read_error")
+		}
+		if outcome != nil {
+			return outcome, nil
+		}
+	}
+}
+
+// parseTwoFALoginEvent decodes one JSON event for tests and non-streaming
+// callers, then delegates to the shared event mapper.
+func parseTwoFALoginEvent(line []byte) (*twoFAReloginOutcome, error) {
+	var event map[string]any
 	if err := json.Unmarshal(line, &event); err != nil {
 		return nil, err
 	}
+	return parseTwoFALoginEventMap(event)
+}
 
-	if cred := credentialFromTwoFAEvent(event.Credential, event.Payload); cred != nil {
+func parseTwoFALoginEventMap(event map[string]any) (*twoFAReloginOutcome, error) {
+	if event == nil {
+		return nil, nil
+	}
+	eventType := twoFAStringValue(event["type"])
+	payload, _ := event["payload"].(map[string]any)
+	credential, _ := event["credential"].(map[string]any)
+	if payload == nil {
+		if _, exists := event["error"]; exists {
+			if eventType == "" {
+				eventType = "error"
+			}
+			payload = event
+		} else if status := twoFAStringValue(event["status"]); status != "" {
+			if eventType == "" {
+				eventType = "result"
+			}
+			payload = event
+		}
+	}
+
+	if cred := credentialFromTwoFAEvent(credential, payload); cred != nil {
 		return &twoFAReloginOutcome{Credential: cred}, nil
 	}
 
-	if event.Type == "result" || event.Type == "error" {
-		if strings.EqualFold(twoFAStringValue(event.Payload["status"]), "challenge_required") {
-			challengeRaw, _ := event.Payload["challenge"].(map[string]any)
+	if eventType == "result" || eventType == "error" {
+		if strings.EqualFold(twoFAStringValue(payload["status"]), "challenge_required") {
+			challengeRaw, _ := payload["challenge"].(map[string]any)
 			challenge := &twoFAChallenge{
 				ID:     twoFAStringValue(challengeRaw["id"]),
 				Type:   twoFAStringValue(challengeRaw["type"]),
@@ -425,7 +506,7 @@ func parseTwoFALoginEvent(line []byte) (*twoFAReloginOutcome, error) {
 			}
 			return &twoFAReloginOutcome{Challenge: challenge}, nil
 		}
-		if code := twoFAEventErrorCode(event.Payload); code != "" {
+		if code := twoFAEventErrorCode(payload); code != "" {
 			return nil, fmt.Errorf("%w: %s", errTwoFALoginRejected, code)
 		}
 		return nil, errTwoFALoginRejected

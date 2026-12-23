@@ -256,7 +256,10 @@ export default {
           humanVerificationRequired: 'This account requires a human or security verification. Complete it in the official login page and retry.',
           challengeNotFound: 'The verification challenge is no longer valid and Session Studio could not find this login session. Start the account login again.',
           oauthAuthorizationIncomplete: 'The password and TOTP were accepted, but the remote Session Studio did not complete Codex OAuth authorization. Retry this account alone or import it manually.',
-          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.'
+          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.',
+          loginTimeout: 'The initial login service returned no result for 60 seconds, so waiting was stopped. Check Session Studio and retry this account.',
+          loginServiceUnreachable: 'The server could not reach the initial login service. Check the relogin endpoint in Credential Operations and the server egress.',
+          loginReadError: 'The initial login service returned an unreadable response. Retry and check the Session Studio logs.'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',

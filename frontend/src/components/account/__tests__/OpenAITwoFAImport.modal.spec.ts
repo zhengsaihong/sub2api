@@ -271,6 +271,25 @@ describe('OpenAI 2FA per-account import', () => {
     expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.phoneVerificationRequired')
   })
 
+  it('turns an idle login response into a clear timeout failure', async () => {
+    getOpenAITwoFAImportStatusMock.mockResolvedValueOnce(job({
+      status: 'failed',
+      stage: 'logging_in',
+      action: '',
+      message: 'login_response_timeout'
+    }))
+    const wrapper = mountModal()
+    await openTwoFA(wrapper)
+    await wrapper.get('#two-fa-credentials').setValue(
+      'timeout@example.invalid----timeout-password----TIMEOUTSECRET'
+    )
+    await wrapper.get('[data-testid="two-fa-start"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.messages.loginTimeout')
+    expect(wrapper.text()).toContain('admin.accounts.twoFaImport.states.failed')
+  })
+
   it('shows safe diagnostics when remote OAuth authorization is incomplete', async () => {
     getOpenAITwoFAImportStatusMock.mockResolvedValueOnce(job({
       status: 'failed',
