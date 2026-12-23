@@ -173,7 +173,8 @@ const statusMessageKeys: Record<string, string> = {
   login_response_timeout: 'admin.accounts.twoFaImport.messages.loginTimeout',
   login_service_timeout: 'admin.accounts.twoFaImport.messages.loginTimeout',
   login_service_unreachable: 'admin.accounts.twoFaImport.messages.loginServiceUnreachable',
-  login_read_error: 'admin.accounts.twoFaImport.messages.loginReadError'
+  login_read_error: 'admin.accounts.twoFaImport.messages.loginReadError',
+  login_job_expired: 'admin.accounts.twoFaImport.messages.loginJobExpired'
 }
 
 const statusMessagePrefixKeys: Array<[string, string]> = [
@@ -210,6 +211,11 @@ function pollDelay(signal: AbortSignal) {
   })
 }
 
+function requestStatus(cause: unknown) {
+  const value = cause as { status?: number; response?: { status?: number } }
+  return value?.status ?? value?.response?.status
+}
+
 function applyJob(row: Row, job: OpenAITwoFAImportJob) {
   if (job.status === 'running') {
     row.status = job.stage === 'importing' ? 'importing' : 'logging_in'
@@ -234,6 +240,10 @@ function discardJob(row: Row): Promise<void> {
   const id = row.jobId
   row.retiring = true
   row.cleanup = deleteOpenAITwoFAImport(id).then(() => {
+    if (row.jobId === id) row.jobId = undefined
+    row.retiring = false
+  }).catch(cause => {
+    if (requestStatus(cause) !== 404) throw cause
     if (row.jobId === id) row.jobId = undefined
     row.retiring = false
   }).finally(() => {
@@ -327,6 +337,19 @@ async function runRow(row: Row, signal: AbortSignal): Promise<boolean> {
     if (!row.jobId) {
       row.status = 'failed'
       row.message = cause instanceof Error ? cause.message : 'start_failed'
+      return true
+    }
+    if (requestStatus(cause) === 404) {
+      row.jobId = undefined
+      row.retiring = false
+      row.status = 'failed'
+      row.message = 'login_job_expired'
+      return true
+    }
+    row.status = row.status === 'done' || row.status === 'skipped' ? 'failed' : row.status
+    if (row.status !== 'failed' && row.status !== 'import_failed') {
+      row.status = 'failed'
+      row.message = cause instanceof Error ? cause.message : 'login_status_lost'
     }
   }
   return !row.jobId
