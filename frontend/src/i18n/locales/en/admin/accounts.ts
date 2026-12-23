@@ -229,17 +229,17 @@ export default {
       twoFaImport: {
         title: 'Account credentials (email----password----TOTP secret[----email code API URL], one per line)',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
-        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported); optionally add an HTTPS email code API URL as the fourth field. It is queried only when the login requests an email verification code. Up to 100 entries, processed as independent accounts with at most 3 concurrent logins. "Imported" appears only after login, account import and Credential Operations enrollment all succeed. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
-        settings: 'Configure relogin service',
+        hint: 'One account per line: email----password----TOTP secret (comma-separated is also supported); optionally add an HTTPS email code API URL as the fourth field. It is queried only when the login requests an email verification code. Up to 100 entries and 3 concurrent logins. After import, login credentials are encrypted in Credential Operations with inspection and automatic re-login enabled. Failed records can be retried here; credentials kept for retry are cleared when the dialog closes.',
         start: 'Login and Import',
-        retry: 'Retry Incomplete Accounts',
-        stop: 'Stop Jobs',
+        retry: 'Continue Incomplete Records',
+        stop: 'Stop Watching',
+        resume: 'Resume Progress',
         importAnother: 'Import Another Batch',
         invalidBatch: 'Invalid input: each line must be email----password----TOTP secret, with an optional HTTPS email code API URL as the fourth field',
         startFailed: 'Failed to start batch import',
+        endpointNotConfigured: 'The 2FA login endpoint is not configured on the server. Set OPENAI_TWO_FA_LOGIN_ENDPOINT and restart.',
         states: {
           waiting: 'Waiting',
-          queued: 'Queued (position {position})',
           logging_in: 'Logging in',
           importing: 'Importing and enrolling in Credential Operations…',
           done: 'Imported and enrolled in Credential Operations',
@@ -257,11 +257,7 @@ export default {
           humanVerificationRequired: 'This account requires a human or security verification. Complete it in the official login page and retry.',
           challengeNotFound: 'The verification challenge is no longer valid and Session Studio could not find this login session. Start the account login again.',
           oauthAuthorizationIncomplete: 'The password and TOTP were accepted, but the remote Session Studio did not complete Codex OAuth authorization. Retry this account alone or import it manually.',
-          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.',
-          loginTimeout: 'The initial login service returned no result for 60 seconds, so waiting was stopped. Check Session Studio and retry this account.',
-          loginServiceUnreachable: 'The server could not reach the initial login service. Check the relogin endpoint in Credential Operations and the server egress.',
-          loginReadError: 'The initial login service returned an unreadable response. Retry and check the Session Studio logs.',
-          loginJobExpired: 'The login job is no longer available, probably because the server restarted or the job expired. Retry this account.'
+          oauthLoginRequired: 'The password and TOTP were accepted, but the remote Session Studio was asked to log in again during Codex OAuth authorization. Retry this account alone or import it manually.'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID (optional)',

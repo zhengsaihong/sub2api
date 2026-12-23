@@ -34,14 +34,6 @@ export default {
     unavailable: '暂时不可用，程序会自动重试',
     stopped: '服务正在停止'
   },
-  reloginServiceTitle: '重登服务',
-  reloginServiceDescription: '供 2FA 首次登录和 Session Studio 重登共用。邮箱、密码与 2FA 密钥会通过服务端出口发送到该地址。',
-  editReloginService: '编辑服务配置',
-  reloginEndpoint: 'HTTPS 重登地址',
-  reloginHeaders: '额外请求头（JSON）',
-  reloginServiceSaved: '重登服务配置已保存',
-  reloginServiceLoadFailed: '无法读取重登服务配置',
-  reloginServiceSaveFailed: '保存失败，请检查 HTTPS 地址和请求头 JSON',
 
   encryption: {
     "title": "凭据加密",

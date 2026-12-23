@@ -34,14 +34,6 @@ export default {
     unavailable: 'Temporarily unavailable; the application will retry automatically',
     stopped: 'Service is stopping'
   },
-  reloginServiceTitle: 'Relogin service',
-  reloginServiceDescription: 'Shared by initial 2FA login and Session Studio re-login. Email, password and 2FA secrets are sent to this endpoint through the server connection.',
-  editReloginService: 'Edit service configuration',
-  reloginEndpoint: 'HTTPS relogin endpoint',
-  reloginHeaders: 'Additional headers (JSON)',
-  reloginServiceSaved: 'Relogin service configuration saved',
-  reloginServiceLoadFailed: 'Could not load relogin configuration',
-  reloginServiceSaveFailed: 'Save failed; check the HTTPS endpoint and headers JSON',
 
   encryption: {
     "title": "Credential encryption",

@@ -458,17 +458,17 @@ export default {
       twoFaImport: {
         title: '账号凭据（email----password----TOTP 密钥[----邮箱取码接口 URL]，每行一条）',
         placeholder: "user{'@'}example.com----password----JBSWY3DPEHPK3PXP----https://mail.example.com/getcode?id=user{'@'}example.com",
-        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔）；可选第 4 列填写邮箱取码接口 HTTPS URL，遇到邮箱验证码时会自动读取并提交。最多 100 条，前端按账号独立处理，同时最多 3 个。登录、账号导入和凭证运营登记全部成功后才会显示“已导入”。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
-        settings: '配置重登服务',
+        hint: '每行一条：邮箱----密码----TOTP 密钥（兼容逗号分隔）；可选第 4 列填写邮箱取码接口 HTTPS URL，遇到邮箱验证码时会自动读取并提交。最多 100 条，同时最多处理 3 个账号。导入后会在凭证运营中加密保存登录凭据并开启巡检、自动重登。失败记录可在当前弹窗内重试；关闭弹窗后，内存中的凭据会被清除。',
         start: '登录并导入',
-        retry: '重试未完成的账号',
-        stop: '停止任务',
+        retry: '继续未完成的记录',
+        stop: '停止刷新',
+        resume: '继续查看',
         importAnother: '导入另一批',
         invalidBatch: '输入无效：每行格式必须为 email----password----TOTP 密钥，可选第 4 列邮箱取码接口 HTTPS URL',
         startFailed: '批量导入启动失败',
+        endpointNotConfigured: '服务器未配置 2FA 登录端点，请设置 OPENAI_TWO_FA_LOGIN_ENDPOINT 后重启。',
         states: {
           waiting: '等待中',
-          queued: '排队中（第 {position} 位）',
           logging_in: '登录中',
           importing: '导入并登记凭证运营…',
           done: '已导入并加入凭证运营',
@@ -486,11 +486,7 @@ export default {
           humanVerificationRequired: '该账号需要人机或安全验证，请在官方页面完成后再重试。',
           challengeNotFound: '验证码挑战已失效，Session Studio 未识别到本次登录会话；请重新发起该账号登录。',
           oauthAuthorizationIncomplete: '密码 / TOTP 已验证，但远端 Session Studio 未完成 Codex OAuth 授权；可单独重试或改用手动导入。',
-          oauthLoginRequired: '密码 / TOTP 已验证，但远端 Session Studio 在 Codex OAuth 授权时仍被要求重新登录；可单独重试或改用手动导入。',
-          loginTimeout: '首次登录服务超过 60 秒没有返回结果，已停止等待。请检查 Session Studio 是否正常后单独重试。',
-          loginServiceUnreachable: '服务器无法连接首次登录服务，请检查“凭证运营”里的重登服务地址和服务器出口。',
-          loginReadError: '首次登录服务返回了无法解析的响应，请重试并检查 Session Studio 日志。',
-          loginJobExpired: '登录任务已失效（服务器可能已重启或任务已过期），请重试该账号。'
+          oauthLoginRequired: '密码 / TOTP 已验证，但远端 Session Studio 在 Codex OAuth 授权时仍被要求重新登录；可单独重试或改用手动导入。'
         }
       },
       antigravityProjectIdLabel: 'GCP Project ID（可选）',
